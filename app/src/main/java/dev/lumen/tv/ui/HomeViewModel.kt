@@ -16,6 +16,7 @@ import dev.lumen.tv.model.HeroSlide
 import dev.lumen.tv.model.HomeEffect
 import dev.lumen.tv.model.HomeUiState
 import dev.lumen.tv.model.QuickAction
+import dev.lumen.tv.ui.theme.LumenStyles
 import dev.lumen.tv.util.DockOrder
 import dev.lumen.tv.util.SystemIntents
 import kotlinx.coroutines.Dispatchers
@@ -166,10 +167,20 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openAction(action: QuickAction) {
+        if (action == QuickAction.Theme) {
+            if (_state.value.reorderPackage != null) return
+            val next = LumenStyles.after(userPrefs.theme)
+            userPrefs = userPrefs.copy(theme = next.id)
+            _state.update { it.copy(theme = next.id) }
+            viewModelScope.launch { prefs.setTheme(next.id) }
+            fail(text(next.nameRes))
+            return
+        }
         val intent = when (action) {
             QuickAction.Settings -> SystemIntents.settings()
             QuickAction.Wifi -> SystemIntents.wifi()
             QuickAction.Inputs -> SystemIntents.inputs(getApplication<Application>().packageManager)
+            QuickAction.Theme -> return
         }
         _effects.tryEmit(HomeEffect.OpenIntent(intent))
     }
@@ -319,6 +330,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 heroIndex = if (count == 0) 0 else prev.heroIndex.coerceIn(0, count - 1),
                 focusToken = if (bumpFocus || lostMode) prev.focusToken + 1 else prev.focusToken,
                 hasCustomHero = userPrefs.customHero != null,
+                theme = userPrefs.theme,
             )
         }
     }

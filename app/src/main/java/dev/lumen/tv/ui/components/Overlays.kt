@@ -31,8 +31,8 @@ import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Surface
 import dev.lumen.tv.R
 import dev.lumen.tv.model.AppEntry
+import dev.lumen.tv.ui.theme.LocalLumenStyle
 import dev.lumen.tv.ui.theme.LumenText
-import dev.lumen.tv.ui.theme.Paper
 
 @Composable
 fun AppMenu(
@@ -48,11 +48,11 @@ fun AppMenu(
             modifier = Modifier
                 .width(360.dp)
                 .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xF21A1C22))
+                .background(LocalLumenStyle.current.panelFill)
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            LumenText(text = app.label, color = Paper, fontSize = 22.sp, maxLines = 1)
+            LumenText(text = app.label, color = LocalLumenStyle.current.panelText, fontSize = 22.sp, maxLines = 1)
             MenuButton(stringResource(R.string.menu_move), first, onMove)
             MenuButton(stringResource(R.string.menu_hide), null, onHide)
             MenuButton(stringResource(R.string.menu_info), null, onInfo)
@@ -76,18 +76,18 @@ fun HiddenManager(
             modifier = Modifier
                 .width(520.dp)
                 .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xF21A1C22))
+                .background(LocalLumenStyle.current.panelFill)
                 .padding(18.dp),
         ) {
             LumenText(
                 text = stringResource(R.string.hidden_title),
-                color = Paper,
+                color = LocalLumenStyle.current.panelText,
                 fontSize = 22.sp,
             )
             if (apps.isEmpty()) {
                 LumenText(
                     text = stringResource(R.string.hidden_empty),
-                    color = Paper.copy(alpha = 0.7f),
+                    color = LocalLumenStyle.current.panelText.copy(alpha = 0.7f),
                     fontSize = 16.sp,
                     modifier = Modifier.padding(top = 16.dp, bottom = 16.dp),
                 )
@@ -109,7 +109,7 @@ fun HiddenManager(
                         ) {
                             LumenText(
                                 text = app.label,
-                                color = Paper,
+                                color = LocalLumenStyle.current.panelText,
                                 fontSize = 16.sp,
                                 maxLines = 1,
                                 modifier = Modifier.weight(1f).padding(end = 12.dp),
@@ -148,15 +148,16 @@ private fun MenuButton(
     requester: FocusRequester?,
     onClick: () -> Unit,
 ) {
+    val style = LocalLumenStyle.current
     Surface(
         onClick = onClick,
         modifier = if (requester != null) Modifier.focusRequester(requester) else Modifier,
         shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(14.dp)),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.White.copy(alpha = 0.06f),
-            contentColor = Paper,
-            focusedContainerColor = Paper,
-            focusedContentColor = Color(0xFF07080C),
+            containerColor = style.buttonFill,
+            contentColor = style.panelText,
+            focusedContainerColor = style.buttonFocusFill,
+            focusedContentColor = style.buttonFocusText,
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
     ) {

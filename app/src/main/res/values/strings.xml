@@ -34,4 +34,9 @@
     <string name="clock_content_description">Текущее время</string>
     <string name="profile_content_description">Профиль</string>
     <string name="hero_content_description">Баннер: %1$s</string>
+    <string name="action_theme">Тема</string>
+    <string name="theme_standard">Стандартная</string>
+    <string name="theme_graphite">Графит</string>
+    <string name="theme_smoked">Дымчатое стекло</string>
+    <string name="theme_frost">Светлый иней</string>
 </resources>

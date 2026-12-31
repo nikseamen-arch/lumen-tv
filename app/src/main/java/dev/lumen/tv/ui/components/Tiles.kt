@@ -32,6 +32,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -43,9 +45,9 @@ import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Glow
 import androidx.tv.material3.Surface
 import androidx.compose.foundation.BorderStroke
+import dev.lumen.tv.ui.theme.LocalLumenStyle
 import dev.lumen.tv.ui.theme.LumenText
 import dev.lumen.tv.ui.theme.Paper
-import dev.lumen.tv.ui.theme.Teal
 
 private val TileShape = RoundedCornerShape(16.dp)
 
@@ -59,10 +61,12 @@ fun AppTile(
     dimmed: Boolean,
     marked: Boolean,
     iconRes: Int? = null,
+    labelColor: Color = Paper,
     onFocused: () -> Unit,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
 ) {
+    val style = LocalLumenStyle.current
     var hasFocus by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         targetValue = if (hasFocus) 1.15f else 1f,
@@ -99,7 +103,7 @@ fun AppTile(
                 }
                 .then(
                     if (marked) {
-                        Modifier.border(2.dp, Teal, TileShape)
+                        Modifier.border(2.dp, style.focusBorder, TileShape)
                     } else {
                         Modifier
                     },
@@ -135,7 +139,7 @@ fun AppTile(
                 ),
                 border = ClickableSurfaceDefaults.border(
                     focusedBorder = Border(
-                        border = BorderStroke(2.dp, Color.White.copy(alpha = 0.9f)),
+                        border = BorderStroke(2.dp, style.focusBorder),
                         shape = TileShape,
                     ),
                 ),
@@ -152,7 +156,7 @@ fun AppTile(
                 .graphicsLayer { this.alpha = if (hasFocus) 1f else 0f },
             fontSize = 14.sp,
             fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-            color = Paper,
+            color = labelColor,
             maxLines = 1,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
@@ -167,9 +171,13 @@ private fun TileFace(
     accent: Color,
     label: String,
 ) {
-    val brush = Brush.linearGradient(
-        listOf(accent.copy(alpha = 0.95f), accent.copy(alpha = 0.45f)),
-    )
+    val style = LocalLumenStyle.current
+    val fill = style.tileFill
+    val brush = if (fill != null) {
+        SolidColor(fill)
+    } else {
+        Brush.linearGradient(listOf(accent.copy(alpha = 0.95f), accent.copy(alpha = 0.45f)))
+    }
     when {
         banner != null && iconRes == null -> Image(
             bitmap = banner,
@@ -189,6 +197,7 @@ private fun TileFace(
                     painter = painterResource(iconRes),
                     contentDescription = label,
                     modifier = Modifier.size(46.dp),
+                    colorFilter = ColorFilter.tint(style.tileContent),
                 )
                 icon != null -> Image(
                     bitmap = icon,

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -57,6 +58,8 @@ import dev.lumen.tv.ui.components.HeroFullscreen
 import dev.lumen.tv.ui.components.HeroPane
 import dev.lumen.tv.ui.components.HiddenManager
 import dev.lumen.tv.ui.theme.Ink
+import dev.lumen.tv.ui.theme.LocalLumenStyle
+import dev.lumen.tv.ui.theme.LumenStyles
 import dev.lumen.tv.ui.theme.LumenText
 import dev.lumen.tv.ui.theme.Paper
 import dev.lumen.tv.ui.theme.Teal
@@ -111,6 +114,8 @@ fun HomeScreen(viewModel: HomeViewModel) {
         viewModel.consumePendingFocus()
     }
 
+    val style = LumenStyles.byId(state.theme)
+    CompositionLocalProvider(LocalLumenStyle provides style) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -262,6 +267,7 @@ fun HomeScreen(viewModel: HomeViewModel) {
             )
         }
     }
+    }
 }
 
 @Composable
@@ -276,12 +282,13 @@ private fun DockPanel(
     onMenu: (String) -> Unit,
     onHidden: () -> Unit,
 ) {
+    val style = LocalLumenStyle.current
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(28.dp))
-            .background(Color.White.copy(alpha = 0.08f))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(28.dp))
+            .background(style.dockFill)
+            .border(1.dp, style.dockBorder, RoundedCornerShape(28.dp))
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         TvLazyRow(
@@ -299,6 +306,7 @@ private fun DockPanel(
                     focusRequester = requester(action.key),
                     dimmed = dimmed,
                     marked = false,
+                    labelColor = style.dockText,
                     onFocused = { onFocus(action.key) },
                     onClick = { onOpenAction(action) },
                     onLongClick = if (action == QuickAction.Settings) onHidden else null,
@@ -313,6 +321,7 @@ private fun DockPanel(
                     focusRequester = requester(app.packageName),
                     dimmed = dimmed,
                     marked = reorderPackage == app.packageName,
+                    labelColor = style.dockText,
                     onFocused = { onFocus(app.packageName) },
                     onClick = { onOpenApp(app.packageName) },
                     onLongClick = { onMenu(app.packageName) },
@@ -370,13 +379,13 @@ private fun BlurredBackdrop(
                 contentScale = ContentScale.Crop,
             )
         }
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)))
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = LocalLumenStyle.current.veil)))
         Box(
             Modifier
                 .fillMaxSize()
                 .background(
                     Brush.radialGradient(
-                        colors = listOf(accent.copy(alpha = 0.30f), Color.Transparent),
+                        colors = listOf(accent.copy(alpha = LocalLumenStyle.current.accentGlow), Color.Transparent),
                         radius = 900f,
                     ),
                 ),
@@ -389,10 +398,12 @@ private fun QuickAction.label(): String = when (this) {
     QuickAction.Settings -> stringResource(R.string.action_settings)
     QuickAction.Wifi -> stringResource(R.string.action_wifi)
     QuickAction.Inputs -> stringResource(R.string.action_inputs)
+    QuickAction.Theme -> stringResource(R.string.action_theme)
 }
 
 private fun QuickAction.icon(): Int = when (this) {
     QuickAction.Settings -> R.drawable.ic_settings
     QuickAction.Wifi -> R.drawable.ic_wifi
     QuickAction.Inputs -> R.drawable.ic_inputs
+    QuickAction.Theme -> R.drawable.ic_theme
 }

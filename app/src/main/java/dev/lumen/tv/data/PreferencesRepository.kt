@@ -21,6 +21,7 @@ data class UserPrefs(
     val dockReady: Boolean = false,
     val hidden: Set<String> = emptySet(),
     val customHero: String? = null,
+    val theme: String = "standard",
 )
 
 private val Context.lumenStore by preferencesDataStore(
@@ -67,6 +68,10 @@ class PreferencesRepository(context: Context) {
         this[Keys.READY] = true
     }
 
+    suspend fun setTheme(id: String) {
+        store.edit { prefs -> prefs[Keys.THEME] = id }
+    }
+
     suspend fun setCustomHero(uri: String?) {
         store.edit { prefs ->
             if (uri.isNullOrBlank()) prefs.remove(Keys.HERO) else prefs[Keys.HERO] = uri
@@ -78,6 +83,7 @@ class PreferencesRepository(context: Context) {
         dockReady = this[Keys.READY] == true,
         hidden = this[Keys.HIDDEN] ?: emptySet(),
         customHero = this[Keys.HERO]?.takeIf { it.isNotBlank() },
+        theme = this[Keys.THEME] ?: "standard",
     )
 
     private object Keys {
@@ -85,5 +91,6 @@ class PreferencesRepository(context: Context) {
         val READY = booleanPreferencesKey("dock_ready")
         val HIDDEN = stringSetPreferencesKey("hidden")
         val HERO = stringPreferencesKey("custom_hero")
+        val THEME = stringPreferencesKey("theme")
     }
 }
