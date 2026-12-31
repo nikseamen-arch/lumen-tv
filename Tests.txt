@@ -1,0 +1,8 @@
+Frame counters: passed
+Hide: 9 passed, preview: 5 passed
+Wallpaper intervals: 9
+Grid positions: 12880
+Menu: repeats, first release, cancelled press, fresh press, double release passed
+Artwork: 6 passed
+Dock order: 156 passed
+Brand mapping: 11 passed

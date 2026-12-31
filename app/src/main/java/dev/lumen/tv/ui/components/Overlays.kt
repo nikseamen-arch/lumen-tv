@@ -3,6 +3,15 @@
 package dev.lumen.tv.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
+import dev.lumen.tv.util.ConfirmKey
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,8 +40,8 @@ import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Surface
 import dev.lumen.tv.R
 import dev.lumen.tv.model.AppEntry
-import dev.lumen.tv.ui.theme.LocalLumenStyle
 import dev.lumen.tv.ui.theme.LumenText
+import dev.lumen.tv.ui.theme.Paper
 
 @Composable
 fun AppMenu(
@@ -42,33 +51,52 @@ fun AppMenu(
     onInfo: () -> Unit,
     onUninstall: () -> Unit,
 ) {
-    val first = remember { FocusRequester() }
+    val focus=remember { FocusRequester() }
+    val confirm=remember(app.packageName){ConfirmKey()}
+    var selected by remember(app.packageName){mutableIntStateOf(0)}
+    val labels=listOf(R.string.menu_move,R.string.menu_hide,R.string.menu_info,R.string.menu_uninstall)
+    val actions=listOf(onMove,onHide,onInfo,onUninstall)
     Scrim {
-        Column(
-            modifier = Modifier
-                .width(360.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(LocalLumenStyle.current.panelFill)
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            LumenText(text = app.label, color = LocalLumenStyle.current.panelText, fontSize = 22.sp, maxLines = 1)
-            MenuButton(stringResource(R.string.menu_move), first, onMove)
-            MenuButton(stringResource(R.string.menu_hide), null, onHide)
-            MenuButton(stringResource(R.string.menu_info), null, onInfo)
-            MenuButton(stringResource(R.string.menu_uninstall), null, onUninstall)
+        Column(Modifier.width(326.dp).clip(RoundedCornerShape(24.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xff343449),Color(0xff191927))))
+            .focusRequester(focus).onPreviewKeyEvent { e ->
+                val down=e.type==KeyEventType.KeyDown
+                val k=e.nativeKeyEvent
+                when(e.key) {
+                    Key.DirectionUp,Key.DirectionDown -> {
+                        if(down) selected=(selected+if(e.key==Key.DirectionDown)1 else -1).coerceIn(0,3)
+                        true
+                    }
+                    Key.DirectionCenter,Key.Enter,Key.NumPadEnter,Key.ButtonA -> {
+                        if(confirm.accept(down,k.repeatCount,k.downTime,k.isCanceled)) actions[selected]()
+                        true
+                    }
+                    else -> false
+                }
+            }.focusable().padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+            LumenText(app.label,Modifier.padding(start=12.dp,top=6.dp,bottom=12.dp),color=Paper,fontSize=21.sp,maxLines=1)
+            labels.forEachIndexed { index,id ->
+                val focused=selected==index
+                val color=when {index==3 -> if(focused) Color(0xffb01e2e) else Color(0xffff797e)
+                    focused -> Color(0xff151521)
+                    else -> Color.White }
+                Row(Modifier.fillMaxWidth().height(45.dp).clip(RoundedCornerShape(12.dp))
+                    .background(if(focused) Color.White else Color.White.copy(alpha=.045f))
+                    .pointerInput(app.packageName,index){detectTapGestures { actions[index]() }}
+                    .padding(horizontal=14.dp),verticalAlignment=Alignment.CenterVertically) {
+                    LumenText(listOf("↔","−","ⓘ","×")[index],Modifier.width(32.dp),color=color,fontSize=21.sp)
+                    LumenText(stringResource(id),color=color,fontSize=17.sp)
+                }
+            }
         }
     }
-    LaunchedEffect(app.packageName) {
-        runCatching { first.requestFocus() }
-    }
+    LaunchedEffect(app.packageName){focus.requestFocus()}
 }
 
 @Composable
 fun HiddenManager(
     apps: List<AppEntry>,
     onShow: (String) -> Unit,
-    onClose: () -> Unit,
 ) {
     val first = remember { FocusRequester() }
     Scrim {
@@ -76,22 +104,21 @@ fun HiddenManager(
             modifier = Modifier
                 .width(520.dp)
                 .clip(RoundedCornerShape(24.dp))
-                .background(LocalLumenStyle.current.panelFill)
+                .background(Color(0xF21A1C22))
                 .padding(18.dp),
         ) {
             LumenText(
                 text = stringResource(R.string.hidden_title),
-                color = LocalLumenStyle.current.panelText,
+                color = Paper,
                 fontSize = 22.sp,
             )
             if (apps.isEmpty()) {
                 LumenText(
                     text = stringResource(R.string.hidden_empty),
-                    color = LocalLumenStyle.current.panelText.copy(alpha = 0.7f),
+                    color = Paper.copy(alpha = 0.7f),
                     fontSize = 16.sp,
-                    modifier = Modifier.padding(top = 16.dp, bottom = 16.dp),
+                    modifier = Modifier.padding(top = 16.dp),
                 )
-                MenuButton(stringResource(R.string.hero_close), first, onClose)
             } else {
                 TvLazyColumn(
                     modifier = Modifier
@@ -109,7 +136,7 @@ fun HiddenManager(
                         ) {
                             LumenText(
                                 text = app.label,
-                                color = LocalLumenStyle.current.panelText,
+                                color = Paper,
                                 fontSize = 16.sp,
                                 maxLines = 1,
                                 modifier = Modifier.weight(1f).padding(end = 12.dp),
@@ -148,16 +175,15 @@ private fun MenuButton(
     requester: FocusRequester?,
     onClick: () -> Unit,
 ) {
-    val style = LocalLumenStyle.current
     Surface(
         onClick = onClick,
         modifier = if (requester != null) Modifier.focusRequester(requester) else Modifier,
         shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(14.dp)),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = style.buttonFill,
-            contentColor = style.panelText,
-            focusedContainerColor = style.buttonFocusFill,
-            focusedContentColor = style.buttonFocusText,
+            containerColor = Color.White.copy(alpha = 0.06f),
+            contentColor = Paper,
+            focusedContainerColor = Paper,
+            focusedContentColor = Color(0xFF07080C),
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
     ) {

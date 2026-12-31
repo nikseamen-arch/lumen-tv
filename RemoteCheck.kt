@@ -1,0 +1,67 @@
+import dev.lumen.tv.util.*
+
+fun main() {
+    val stats=FrameStats(60f)
+    listOf(-1L,0L,16000000L,17000000L,34000000L).forEach(stats::record)
+    check(stats.summary().contains("2 из 3"))
+    val fast=FrameStats(120f); fast.record(9000000L); check(fast.summary().contains("1 из 1"))
+    println("Frame counters: passed")
+    val keys=(0..8).map { "app$it" }+listOf("qa:Inputs","qa:Wifi","qa:Settings")+listOf("a","b","c")
+    for((hidden,neighbor) in listOf("app0" to "app1","app3" to "app4","app5" to "app4",
+        "app6" to "app7","app8" to "app7","a" to "b","c" to "b")) check(Grid.neighbor(keys,hidden)==neighbor)
+    check(Grid.neighbor(keys.dropLast(2),"a")=="app8")
+    check(Grid.neighbor(listOf("one","qa:Settings"),"one")==null)
+    for(percent in Grid.previews) {
+        val visible=Grid.previewHeight(120f,80f,10f,percent)
+        check(visible==if(percent==100)120f else 10f+80f*percent/100f)
+    }
+    println("Hide: 9 passed, preview: 5 passed")
+    var count=0
+    for(n in 1..160) for(i in 0 until n) {
+        val rows=(n+5)/6
+        for(d in listOf(-1,1)) {
+            val j=Grid.cycle(i,n,d)
+            val row=(i/6+d+rows)%rows
+            check(j in 0 until n && j/6==row)
+            check(j%6==minOf(i%6,n-row*6-1))
+        }
+        check(Grid.move(i,n,1,0)/6==i/6)
+        check(Grid.move(i,n,-1,0)/6==i/6)
+        count++
+    }
+    for(m in Wallpaper.minutes) {
+        val duration=m*60000L
+        if(m==0) check(Wallpaper.elapsed(1000000000L,0,m)==0L) else {
+            check(Wallpaper.elapsed(duration-1,0,m)==0L)
+            check(Wallpaper.elapsed(duration,0,m)==1L)
+            check(Wallpaper.elapsed(duration*5+10,10,m)==5L)
+        }
+    }
+    println("Wallpaper intervals: "+Wallpaper.minutes.size)
+    println("Grid positions: $count")
+    val key=ConfirmKey()
+    for(i in 1..40) check(!key.accept(true,i,1L,false))
+    check(!key.accept(false,0,1L,false))
+    check(!key.accept(true,0,2L,false))
+    check(!key.accept(false,0,2L,true))
+    check(!key.accept(true,0,3L,false))
+    check(key.accept(false,0,3L,false))
+    check(!key.accept(false,0,3L,false))
+    println("Menu: repeats, first release, cancelled press, fresh press, double release passed")
+    val n=192
+    for(bg in listOf(0,-1,0xff122466.toInt(),0xff080808.toInt())) {
+        val pixels=IntArray(n*n){bg}
+        for(y in 56..135) for(x in 32..159) pixels[y*n+x]=0xffff5522.toInt()
+        pixels[90*n+90]=bg
+        val box=normalize(pixels,n)
+        check(box.left==32 && box.top==56 && box.width==128 && box.height==80)
+        check(pixels[90*n+90]==bg && pixels[0]==0)
+        check(box.background==bg.takeIf{it!=0})
+    }
+    check(normalize(IntArray(n*n){-1},n).width==n)
+    val padded=IntArray(n*n)
+    for(y in 16..175) for(x in 16..175) padded[y*n+x]=-1
+    for(y in 48..143) for(x in 48..143) padded[y*n+x]=0xff001122.toInt()
+    check(normalize(padded,n)==Artwork(48,48,96,96,-1))
+    println("Artwork: 6 passed")
+}

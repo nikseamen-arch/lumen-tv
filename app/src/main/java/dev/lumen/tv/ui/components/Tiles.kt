@@ -1,10 +1,12 @@
 package dev.lumen.tv.ui.components
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.Spring
+import dev.lumen.tv.model.AppEntry
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -18,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,11 +30,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -45,197 +43,91 @@ import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Glow
 import androidx.tv.material3.Surface
 import androidx.compose.foundation.BorderStroke
-import dev.lumen.tv.ui.theme.LocalLumenStyle
 import dev.lumen.tv.ui.theme.LumenText
 import dev.lumen.tv.ui.theme.Paper
+import dev.lumen.tv.ui.theme.Teal
 
 private val TileShape = RoundedCornerShape(16.dp)
 
 @Composable
-fun AppTile(
-    label: String,
-    banner: ImageBitmap?,
-    icon: ImageBitmap?,
-    accent: Color,
-    focusRequester: FocusRequester,
-    dimmed: Boolean,
-    marked: Boolean,
-    iconRes: Int? = null,
-    labelColor: Color = Paper,
-    onFocused: () -> Unit,
-    onClick: () -> Unit,
-    onLongClick: (() -> Unit)? = null,
-) {
-    val style = LocalLumenStyle.current
-    var hasFocus by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
-        targetValue = if (hasFocus) 1.15f else 1f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
-        label = "tile-scale",
-    )
-    val lift by animateFloatAsState(
-        targetValue = if (hasFocus) -10f else 0f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessLow),
-        label = "tile-lift",
-    )
-    val dim by animateFloatAsState(
-        targetValue = if (dimmed && !hasFocus) 0.58f else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
-        label = "tile-dim",
-    )
-    Column(
-        modifier = Modifier.width(132.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(108.dp)
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                    translationY = lift
-                    alpha = dim
-                    shadowElevation = if (hasFocus) 28f else 0f
-                    shape = TileShape
-                    clip = false
-                    ambientShadowColor = accent.copy(alpha = 0.55f)
-                    spotShadowColor = accent.copy(alpha = 0.85f)
-                }
-                .then(
-                    if (marked) {
-                        Modifier.border(2.dp, style.focusBorder, TileShape)
-                    } else {
-                        Modifier
-                    },
-                ),
-        ) {
-            Surface(
-                onClick = onClick,
-                onLongClick = onLongClick,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .focusRequester(focusRequester)
-                    .onFocusChanged {
-                        val now = it.isFocused || it.hasFocus
-                        if (now != hasFocus) {
-                            hasFocus = now
-                            if (now) onFocused()
-                        }
-                    },
-                shape = ClickableSurfaceDefaults.shape(shape = TileShape),
-                colors = ClickableSurfaceDefaults.colors(
-                    containerColor = Color.Transparent,
-                    contentColor = Paper,
-                    focusedContainerColor = Color.Transparent,
-                    focusedContentColor = Paper,
-                    pressedContainerColor = Color.White.copy(alpha = 0.08f),
-                    pressedContentColor = Paper,
-                    disabledContainerColor = Color.Transparent,
-                    disabledContentColor = Paper,
-                ),
-                scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 0.97f),
-                glow = ClickableSurfaceDefaults.glow(
-                    focusedGlow = Glow(accent.copy(alpha = 0.45f), 18.dp),
-                ),
-                border = ClickableSurfaceDefaults.border(
-                    focusedBorder = Border(
-                        border = BorderStroke(2.dp, style.focusBorder),
-                        shape = TileShape,
-                    ),
-                ),
-            ) {
-                TileFace(banner = banner, icon = icon, iconRes = iconRes, accent = accent, label = label)
-                if (hasFocus) Sheen()
+fun AppTile(entry:AppEntry,w:Dp,h:Dp,selected:Boolean,marked:Boolean,iconRes:Int?,
+            onClick:()->Unit,onLong:()->Unit) {
+    val look=dev.lumen.tv.ui.LocalLook.current
+    val focus by animateFloatAsState(if(selected)1f else 0f,tween(look.horizontal),label="focus")
+    val caption by animateFloatAsState(if(selected || look.labels)1f else 0f,
+        tween(if(look.smooth && !look.lite)150 else 0),label="caption")
+
+    Column(Modifier.width(w),horizontalAlignment=Alignment.CenterHorizontally) {
+        Box(Modifier.size(w,h).graphicsLayer {
+            val scale=1f+look.zoom/100f*focus
+            scaleX=scale
+            scaleY=scale
+            shape=TileShape
+            shadowElevation=if(look.glow && !look.lite) 10.dp.toPx()*focus else 0f
+        }.pointerInput(entry.packageName,onClick,onLong) {
+            detectTapGestures(onTap={onClick()},onLongPress={onLong()})
+        }.then(if(marked) Modifier.border(2.dp,Teal,TileShape) else Modifier)) {
+            TileFace(entry.packageName,entry.banner,entry.icon,iconRes,entry.accent,entry.label,entry.tileColor)
+            if(look.glossy && !look.lite) {
+                val amount=look.shine/100f
+                Box(Modifier.fillMaxSize().clip(TileShape).background(Brush.verticalGradient(
+                    0f to Color.White.copy(alpha=amount),
+                    .38f to Color.White.copy(alpha=amount*.23f),
+                    .61f to Color.Transparent,
+                    1f to Color.Black.copy(alpha=amount*.32f)))
+                    .border(1.dp,Brush.verticalGradient(listOf(Color.White.copy(alpha=amount*1.35f),Color.Transparent)),TileShape))
             }
         }
-        LumenText(
-            text = label,
-            modifier = Modifier
-                .padding(top = 8.dp)
-                .height(22.dp)
-                .graphicsLayer { this.alpha = if (hasFocus) 1f else 0f },
-            fontSize = 14.sp,
-            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-            color = labelColor,
-            maxLines = 1,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
+        if(!look.lite || selected || look.labels) LumenText(entry.label,Modifier.graphicsLayer { alpha=if(look.lite) 1f else caption }.padding(top=7.dp),color=Paper,
+            fontSize=13.sp,maxLines=1)
     }
 }
 
 @Composable
 private fun TileFace(
+    packageName: String,
     banner: ImageBitmap?,
     icon: ImageBitmap?,
     iconRes: Int?,
     accent: Color,
     label: String,
+    tileColor: Int?,
 ) {
-    val style = LocalLumenStyle.current
-    val fill = style.tileFill
-    val brush = if (fill != null) {
-        SolidColor(fill)
-    } else {
-        Brush.linearGradient(listOf(accent.copy(alpha = 0.95f), accent.copy(alpha = 0.45f)))
-    }
-    when {
-        banner != null && iconRes == null -> Image(
-            bitmap = banner,
-            contentDescription = label,
-            modifier = Modifier.fillMaxSize().clip(TileShape),
-            contentScale = ContentScale.Crop,
-        )
-        else -> Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(TileShape)
-                .background(brush),
-            contentAlignment = Alignment.Center,
-        ) {
-            when {
-                iconRes != null -> Image(
-                    painter = painterResource(iconRes),
-                    contentDescription = label,
-                    modifier = Modifier.size(46.dp),
-                    colorFilter = ColorFilter.tint(style.tileContent),
-                )
-                icon != null -> Image(
-                    bitmap = icon,
-                    contentDescription = label,
-                    modifier = Modifier.size(64.dp),
-                )
-                banner != null -> Image(
-                    bitmap = banner,
-                    contentDescription = label,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                )
-            }
+    val look = dev.lumen.tv.ui.LocalLook.current
+    val base = (tileColor ?: dev.lumen.tv.util.brandBackground(packageName))?.let { Color(it or 0xFF000000.toInt()) } ?: when (iconRes) {
+        dev.lumen.tv.R.drawable.ic_settings -> Color(0xFF667181)
+        dev.lumen.tv.R.drawable.ic_wifi -> Color(0xFF007CC5)
+        dev.lumen.tv.R.drawable.ic_inputs -> Color(0xFF433A91)
+        else -> {
+            val light = accent.red * .299f + accent.green * .587f + accent.blue * .114f
+            val target = if (light > .55f) Color(0xFF12182A) else Color(0xFFF1F4FA)
+            androidx.compose.ui.graphics.lerp(accent, target, .72f)
         }
     }
-}
-
-@Composable
-private fun Sheen() {
-    // Блик проходит один раз при получении фокуса, дальше плитка не перерисовывается.
-    val progress = remember { Animatable(-0.4f) }
-    LaunchedEffect(Unit) {
-        progress.animateTo(1.4f, tween(durationMillis = 700, easing = LinearEasing))
-    }
-    val shift = progress.value
+    val brush = remember(base) { Brush.verticalGradient(listOf(
+        androidx.compose.ui.graphics.lerp(base, Color.White, .15f),
+        base,
+        androidx.compose.ui.graphics.lerp(base, Color.Black, .16f),
+    )) }
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        Color.White.copy(alpha = 0.28f),
-                        Color.Transparent,
-                    ),
-                    start = Offset(shift * 280f, 0f),
-                    end = Offset(shift * 280f + 70f, 220f),
-                ),
-            ),
-    )
+        modifier = Modifier.fillMaxSize().clip(TileShape).then(if (look.styled || iconRes!=null) Modifier.background(brush).border(1.dp, Color.White.copy(alpha = .18f), TileShape) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            iconRes != null -> Image(
+                painter = painterResource(iconRes), contentDescription = label,
+                modifier = Modifier.fillMaxSize(.68f),
+            )
+            icon != null -> Image(
+                bitmap = icon, contentDescription = label,
+                modifier = Modifier.fillMaxWidth(.87f).fillMaxHeight(look.size/100f), contentScale = ContentScale.Fit,
+            )
+            banner != null -> Image(
+                bitmap = banner, contentDescription = label,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit,
+            )
+            else -> Unit
+        }
+    }
 }

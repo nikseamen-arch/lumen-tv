@@ -6,14 +6,12 @@ import androidx.compose.ui.graphics.Color
 import dev.lumen.tv.R
 import dev.lumen.tv.model.HeroSlide
 import dev.lumen.tv.util.asComposeImage
-import dev.lumen.tv.util.decodeSampled
-import dev.lumen.tv.util.softBackdrop
 import dev.lumen.tv.util.readBitmap
 import dev.lumen.tv.util.sampleAccent
 
 class HeroRepository(private val context: Context) {
-    private val builtin: List<HeroSlide> by lazy {
-        BUILTIN.map { spec ->
+    fun load(customHeroUri: String?): List<HeroSlide> {
+        val slides = BUILTIN.map { spec ->
             val bitmap = runCatching {
                 context.assets.open(spec.asset).readBitmap(MAX_EDGE)
             }.getOrNull()
@@ -22,31 +20,30 @@ class HeroRepository(private val context: Context) {
                 titleRes = spec.titleRes,
                 subtitleRes = spec.subtitleRes,
                 image = bitmap?.asComposeImage(),
-                backdrop = bitmap?.softBackdrop()?.asComposeImage(),
                 accent = bitmap?.sampleAccent() ?: spec.fallback,
                 custom = false,
             )
         }
-    }
-
-    fun load(customHeroUri: String?): List<HeroSlide> {
         val custom = customHeroUri?.let { decodeCustom(it) }
-        return if (custom != null) builtin + custom else builtin
+        return if (custom != null) slides + custom else slides
     }
-
-    fun canDecode(uri: String): Boolean = decodeCustom(uri) != null
 
     private fun decodeCustom(uriString: String): HeroSlide? {
         val bitmap = runCatching {
-            val uri = Uri.parse(uriString)
-            decodeSampled({ context.contentResolver.openInputStream(uri) }, MAX_EDGE)
+            val source = android.graphics.ImageDecoder.createSource(context.contentResolver, Uri.parse(uriString))
+            android.graphics.ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+                val w = info.size.width
+                val h = info.size.height
+                val scale = minOf(1.0, MAX_EDGE.toDouble() / maxOf(w, h))
+                decoder.setTargetSize(maxOf(1, (w * scale).toInt()), maxOf(1, (h * scale).toInt()))
+            }
         }.getOrNull() ?: return null
         return HeroSlide(
             id = "custom",
             titleRes = R.string.hero_custom_title,
             subtitleRes = R.string.hero_custom_sub,
             image = bitmap.asComposeImage(),
-            backdrop = bitmap.softBackdrop().asComposeImage(),
             accent = bitmap.sampleAccent(),
             custom = true,
         )

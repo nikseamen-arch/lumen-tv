@@ -31,6 +31,12 @@ jobs:
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager "platforms;android-34" "build-tools;34.0.0"
 
+      - name: Local checks
+        run: |
+          kotlinc *Check.kt app/src/main/java/dev/lumen/tv/util/{Grid,Artwork,Brand,DockOrder}.kt -include-runtime -d checks.jar
+          java -cp checks.jar RemoteCheckKt
+          java -cp checks.jar DockOrderCheckKt
+
       - name: Restore signing key
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
@@ -42,18 +48,11 @@ jobs:
           echo "$KEYSTORE_B64" | base64 -d > debug.keystore
 
       - name: Assemble release APK
-        run: chmod +x ./gradlew && ./gradlew :app:assembleRelease :app:assembleDebug --stacktrace --no-daemon
+        run: chmod +x ./gradlew && ./gradlew :app:assembleRelease --stacktrace --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: lumen-tv
           path: app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
-
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: lumen-tv-debug
-          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error

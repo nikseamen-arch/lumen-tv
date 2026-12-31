@@ -87,32 +87,16 @@ fun HeroPane(
                             ),
                         ),
                 )
-                Column(Modifier.padding(start = 48.dp, top = 36.dp, end = 220.dp)) {
-                    LumenText(
-                        text = slide?.let { stringResource(it.titleRes) }.orEmpty(),
-                        color = Paper,
-                        fontSize = 44.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                    )
-                    LumenText(
-                        text = slide?.let { stringResource(it.subtitleRes) }.orEmpty(),
-                        color = Muted,
-                        fontSize = 18.sp,
-                        modifier = Modifier.padding(top = 6.dp),
-                        maxLines = 1,
-                    )
-                }
+                val name=slide?.let { stringResource(it.titleRes) }.orEmpty()
+                androidx.tv.material3.Text(
+                    name.uppercase(), modifier=Modifier.padding(start=44.dp,top=36.dp,end=185.dp),
+                    color=Color.White.copy(alpha=.94f),fontSize=29.sp,letterSpacing=4.sp,
+                    fontWeight=FontWeight.Light,maxLines=1,
+                    overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
             }
         }
-        LumenText(
-            text = stringResource(R.string.hero_swipe_hint),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 18.dp),
-            color = Paper.copy(alpha = 0.86f),
-            fontSize = 14.sp,
-        )
+
     }
 }
 
@@ -200,7 +184,7 @@ fun HeroFullscreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             HeroButton(stringResource(R.string.hero_pick), onPick)
-            if (custom && (heroes.getOrNull(index)?.custom == true || heroes.none { it.custom })) {
+            if (custom && heroes.getOrNull(index)?.custom == true) {
                 HeroButton(stringResource(R.string.hero_clear), onClear)
             }
             HeroButton(stringResource(R.string.hero_close), onClose)

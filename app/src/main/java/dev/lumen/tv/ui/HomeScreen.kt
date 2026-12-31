@@ -2,6 +2,19 @@
 
 package dev.lumen.tv.ui
 
+import android.os.Build
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.focus.focusRequester
+import kotlinx.coroutines.launch
+import dev.lumen.tv.util.Grid
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -18,9 +31,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -33,7 +44,8 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -43,11 +55,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.foundation.PivotOffsets
 import androidx.tv.foundation.lazy.list.TvLazyColumn
 import androidx.tv.foundation.lazy.list.TvLazyRow
 import androidx.tv.foundation.lazy.list.items
-import androidx.tv.foundation.lazy.list.rememberTvLazyListState
 import dev.lumen.tv.R
 import dev.lumen.tv.model.AppEntry
 import dev.lumen.tv.model.QuickAction
@@ -58,152 +70,205 @@ import dev.lumen.tv.ui.components.HeroFullscreen
 import dev.lumen.tv.ui.components.HeroPane
 import dev.lumen.tv.ui.components.HiddenManager
 import dev.lumen.tv.ui.theme.Ink
-import dev.lumen.tv.ui.theme.LocalLumenStyle
-import dev.lumen.tv.ui.theme.LumenStyles
 import dev.lumen.tv.ui.theme.LumenText
 import dev.lumen.tv.ui.theme.Paper
 import dev.lumen.tv.ui.theme.Teal
 
 @Composable
-fun HomeScreen(viewModel: HomeViewModel) {
-    val state by viewModel.state.collectAsState()
-    val requesters = remember { mutableStateMapOf<String, FocusRequester>() }
-    var focusedKey by remember { mutableStateOf<String?>(null) }
-    fun requester(key: String) = requesters.getOrPut(key) { FocusRequester() }
+fun HomeScreen(viewModel: HomeViewModel, measure:()->Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("appearance",0) }
+    var panel by remember { mutableStateOf(false) }
+    var look by remember { mutableStateOf(Appearance(prefs.getInt("size",75),prefs.getBoolean("labels",false),prefs.getBoolean("styled",true),prefs.getBoolean("glow",true),prefs.getInt("glass",65),
+        prefs.getBoolean("compact",true),prefs.getInt("preview",25),prefs.getBoolean("glossy",true),
+        prefs.getInt("shine",20),prefs.getInt("zoom",10),prefs.getBoolean("smooth",true),prefs.getInt("speed",1),prefs.getBoolean("lite",true))) }
+    if (panel) Panel(look, { value ->
+        look=value
+        prefs.edit().putInt("size",value.size).putBoolean("labels",value.labels).putBoolean("styled",value.styled).putBoolean("glow",value.glow).putInt("glass",value.transparency)
+            .putBoolean("compact",value.compact).putInt("preview",value.preview).putBoolean("glossy",value.glossy)
+            .putInt("shine",value.shine).putInt("zoom",value.zoom).putBoolean("smooth",value.smooth).putInt("speed",value.speed).putBoolean("lite",value.lite).apply()
+    }, {panel=false}, viewModel::openHidden, viewModel::expandHero,viewModel.interval.collectAsStateWithLifecycle().value,viewModel::changeInterval,measure)
+    androidx.compose.runtime.CompositionLocalProvider(LocalLook provides look) {
+        Desktop(viewModel) { panel=true }
+    }
+}
 
-    val shown = remember(state.apps, state.hiddenPackages) {
-        state.apps.filter { it.packageName !in state.hiddenPackages }
+@Composable
+private fun Desktop(viewModel:HomeViewModel, settings:()->Unit) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val root = remember { FocusRequester() }
+    val order = remember(state.apps,state.hiddenPackages,state.dockOrder) {
+        val shown=state.apps.filterNot { it.packageName in state.hiddenPackages }
+        val indexed=shown.associateBy { it.packageName }
+        val pinned=state.dockOrder.toHashSet()
+        state.dockOrder.mapNotNull { indexed[it] } + shown.filterNot { it.packageName in pinned }
     }
-    val dockApps = remember(shown, state.dockOrder) {
-        val byPackage = shown.associateBy { it.packageName }
-        state.dockOrder.mapNotNull { byPackage[it] }
-    }
-    val rows = remember(shown, state.dockOrder) {
-        val docked = state.dockOrder.toHashSet()
-        shown.filter { it.packageName !in docked }.chunked(6)
-    }
-    val dockKeys = remember(dockApps) {
-        QuickAction.entries.map { it.key }.toSet() + dockApps.map { it.packageName }
-    }
-    val listState = rememberTvLazyListState()
-    val focusedAccent = shown.find { it.packageName == focusedKey }?.accent
-        ?: state.heroes.getOrNull(state.heroIndex)?.accent
-        ?: Teal
-    val accent by animateColorAsState(focusedAccent, tween(450), label = "accent")
+    val shortcuts = QuickAction.entries.reversed().map { AppEntry(it.key,it.label(),null,null,Teal) }
+    val cells = remember(order,shortcuts) { order.take(9) + shortcuts + order.drop(9) }
+    var selected by remember { mutableStateOf<String?>(null) }
+    var prior by remember { mutableStateOf(0) }
+    val lastStep=remember { longArrayOf(0L) }
+    var turns by remember { mutableStateOf(0) }
+    val moving = state.reorderPackage
+    val current = cells.indexOfFirst { it.packageName == (moving ?: selected) }
+        .takeIf { it >= 0 } ?: prior.coerceIn(0,cells.lastIndex)
+    val rowCount=(cells.size+5)/6
+    val top=current/6
+    val look=LocalLook.current
+    val column by animateFloatAsState((current%6).toFloat(),tween(look.horizontal),label="focus column")
+    val motion = key(rowCount) { animateFloatAsState((turns*rowCount+top).toFloat(),
+        tween(look.vertical),label="vertical navigation") }
+    val active=cells[current]
+    val overlay=state.heroExpanded || state.showHidden || state.menuPackage!=null
+    fun select(i:Int) {
+        prior=i
+        selected=cells[i].packageName
 
-    LaunchedEffect(state.focusToken, state.loading) {
-        if (state.loading || state.heroExpanded || state.menuPackage != null || state.showHidden) return@LaunchedEffect
-        val key = focusedKey ?: QuickAction.Settings.key
-        androidx.compose.runtime.withFrameNanos { }
-        runCatching { requesters[key]?.requestFocus() }
     }
-    // Плитка в фокусе пропала (скрыли или удалили): фокус возвращается на «Настройки».
-    val focusLost = !state.loading && focusedKey != null && focusedKey !in dockKeys &&
-        shown.none { it.packageName == focusedKey }
-    LaunchedEffect(focusLost, state.menuPackage, state.showHidden) {
-        if (!focusLost || state.menuPackage != null || state.showHidden) return@LaunchedEffect
-        listState.scrollToItem(0)
-        androidx.compose.runtime.withFrameNanos { }
-        focusedKey = QuickAction.Settings.key
-        runCatching { requesters[QuickAction.Settings.key]?.requestFocus() }
+    fun activate(entry:AppEntry, long:Boolean) {
+        val pkg=entry.packageName
+        val action=QuickAction.entries.find { it.key==pkg }
+        when {
+            action==QuickAction.Settings -> if(long) viewModel.openHidden() else settings()
+            action!=null -> viewModel.openAction(action)
+            long -> viewModel.openMenu(pkg)
+            else -> viewModel.openApp(pkg)
+        }
+    }
+    val scope=rememberCoroutineScope()
+    var hold by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var pressed by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.focusToken,overlay,state.loading) {
+        if(!overlay) root.requestFocus()
     }
     LaunchedEffect(state.pendingFocusKey) {
-        val key = state.pendingFocusKey ?: return@LaunchedEffect
-        androidx.compose.runtime.withFrameNanos { }
-        runCatching { requesters[key]?.requestFocus() }
-        viewModel.consumePendingFocus()
+        if(state.pendingFocusKey!=null) {
+            turns=0
+            select(0)
+            viewModel.consumePendingFocus()
+        }
     }
-
-    val style = LumenStyles.byId(state.theme)
-    CompositionLocalProvider(LocalLumenStyle provides style) {
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Ink)
-            .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                if (state.heroExpanded || state.menuPackage != null || state.showHidden) {
-                    return@onPreviewKeyEvent false
+    LaunchedEffect(moving,state.dockOrder) {
+        if(moving!=null) select(current)
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().background(Ink).focusRequester(root)
+        .onPreviewKeyEvent { e ->
+            if(overlay) return@onPreviewKeyEvent true
+            val down=e.type==KeyEventType.KeyDown
+            val native=e.nativeKeyEvent
+            when(e.key) {
+                Key.DirectionCenter,Key.Enter,Key.NumPadEnter,Key.ButtonA -> {
+                    if(down && native.repeatCount==0 && pressed==null) {
+                        hold?.cancel()
+                        pressed=active.packageName
+                        if(moving==null) hold=scope.launch {
+                            kotlinx.coroutines.delay(530)
+                            if(pressed==active.packageName) {
+                                pressed=null
+                                activate(active,true)
+                            }
+                        }
+                    } else if(!down) {
+                        hold?.cancel()
+                        val valid=pressed==active.packageName && !native.isCanceled
+                        pressed=null
+                        if(valid) {
+                            if(moving!=null) viewModel.commitReorder()
+                            else activate(active,native.eventTime-native.downTime>=530)
+                        }
+                    }
+                    true
                 }
-                if (state.reorderPackage != null) {
-                    when (event.key) {
-                        Key.DirectionLeft -> {
-                            viewModel.nudge(-1)
+                Key.DirectionUp,Key.DirectionDown,Key.DirectionLeft,Key.DirectionRight -> {
+                    if(down) {
+                        hold?.cancel()
+                        pressed=null
+                        val x=when(e.key){Key.DirectionLeft -> -1; Key.DirectionRight -> 1; else -> 0}
+                        val y=when(e.key){Key.DirectionUp -> -1; Key.DirectionDown -> 1; else -> 0}
+                        val period=if(y==0)look.horizontal else look.vertical
+                        if(native.repeatCount>0 && native.eventTime-lastStep[0]<(if(look.lite) maxOf(90,period) else period*2/3))
                             return@onPreviewKeyEvent true
+                        lastStep[0]=native.eventTime
+                        if(moving!=null) {
+                            val i=order.indexOfFirst { it.packageName==moving }
+                            if(i>=0) viewModel.nudge(Grid.move(i,order.size,x,y)-i)
+                        } else if(y!=0) {
+                            if(rowCount>1) {
+                                if(y>0 && top==rowCount-1) turns++
+                                if(y<0 && top==0) turns--
+                                select(Grid.cycle(current,cells.size,y))
+                            }
+                        } else select(Grid.move(current,cells.size,x,0))
+                    }
+                    true
+                }
+                else -> false
+            }
+        }.focusable()) {
+        val gap=maxWidth*.016f
+        val side=maxWidth*.047f
+        val w=(maxWidth-side*2-gap*5)/6
+        val h=minOf(w*9/16,maxHeight*.17f)
+        val rowH=h+maxHeight*.069f
+        val pad=maxHeight*.021f
+        val fraction=if(look.compact)look.preview else 100
+        val preview=Grid.previewHeight(rowH.value,h.value,pad.value*.65f,fraction).dp
+        val heroHeight=maxHeight-rowH-preview-if(fraction==100) maxHeight*.026f else 0.dp
+        val strength=(100-LocalLook.current.transparency)/100f
+        val edge=RoundedCornerShape(h*.32f)
+        HeroPane(state.heroes,state.heroIndex,Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+            0f to Color.Transparent,.48f to Color.Transparent,1f to Color.Black.copy(alpha=.54f))))
+        Box(Modifier.fillMaxWidth().padding(top=heroHeight).height(rowH*2).clipToBounds()) {
+            if(strength>0f) Box(Modifier.padding(horizontal=side*.51f)
+                .fillMaxWidth().height(rowH).clip(edge)
+                .background(Color(0xff171822).copy(alpha=strength))
+                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha=.33f*strength),
+                    Color.White.copy(alpha=.06f*strength),Color.Black.copy(alpha=.15f*strength))))
+                .border(1.dp,Brush.verticalGradient(listOf(Color.White.copy(alpha=.66f*strength),
+                    Color.White.copy(alpha=.12f*strength))),edge))
+            val first by remember(motion) { androidx.compose.runtime.derivedStateOf {
+                kotlin.math.floor(motion.value).toInt()
+            } }
+            for(slot in first-1..first+2) {
+                if(rowCount==1 && slot!=first) continue
+                val row=Math.floorMod(slot,rowCount)
+                key(slot) {
+                    Row(Modifier.fillMaxWidth().height(rowH)
+                        .graphicsLayer {
+                            val relative=slot-motion.value
+                            translationY=rowH.toPx()*relative
+                            alpha=when {
+                                relative<=-1f || relative>=2f -> 0f
+                                look.lite -> 1f
+                                else -> (1f+relative).coerceIn(0f,1f)
+                            }
                         }
-                        Key.DirectionRight -> {
-                            viewModel.nudge(1)
-                            return@onPreviewKeyEvent true
-                        }
-                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                            viewModel.commitReorder()
-                            return@onPreviewKeyEvent true
+                        .padding(horizontal=side,vertical=pad*.65f),
+                        horizontalArrangement=Arrangement.spacedBy(gap)) {
+                        repeat(6) { col ->
+                            val i=row*6+col
+                            val entry=cells.getOrNull(i)
+                            if(entry!=null) key(entry.packageName) {
+                                val action=QuickAction.entries.find { it.key==entry.packageName }
+                                AppTile(entry,w,h,i==current && slot==turns*rowCount+top,
+                                    moving==entry.packageName,action?.icon(),
+                                    { select(i); if(moving!=null) viewModel.commitReorder() else activate(entry,false) },
+                                    { select(i); if(moving==null) activate(entry,true) })
+                            }
                         }
                     }
                 }
-                if (event.key == Key.DirectionUp && focusedKey != null && focusedKey in dockKeys) {
-                    viewModel.expandHero()
-                    return@onPreviewKeyEvent true
+            }
+            if(moving==null) {
+                val factor=1f+look.zoom/100f
+                Box(Modifier.width(w).height(h).graphicsLayer {
+                    translationX=side.toPx()+(w+gap).toPx()*column
+                    translationY=pad.toPx()*.65f+(turns*rowCount+top-motion.value).coerceIn(-1f,1f)*rowH.toPx()
+                    scaleX=factor
+                    scaleY=factor
                 }
-                false
-            },
-    ) {
-        val heroHeight = maxHeight * 0.60f
-        BlurredBackdrop(
-            image = state.heroes.getOrNull(state.heroIndex)?.backdrop,
-            accent = accent,
-        )
-        Column(Modifier.fillMaxSize()) {
-            HeroPane(
-                heroes = state.heroes,
-                index = state.heroIndex,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(heroHeight),
-            )
-            TvLazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentPadding = PaddingValues(start = 48.dp, end = 48.dp, bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                pivotOffsets = PivotOffsets(parentFraction = 0.08f),
-            ) {
-                item(key = "dock") {
-                    DockPanel(
-                        dockApps = dockApps,
-                        reorderPackage = state.reorderPackage,
-                        dimmed = focusedKey != null,
-                        requester = ::requester,
-                        onFocus = { focusedKey = it },
-                        onOpenApp = viewModel::openApp,
-                        onOpenAction = viewModel::openAction,
-                        onMenu = viewModel::openMenu,
-                        onHidden = viewModel::openHidden,
-                    )
-                }
-                if (rows.isEmpty() && dockApps.isEmpty() && !state.loading) {
-                    item(key = "empty") {
-                        LumenText(
-                            text = stringResource(R.string.empty_apps),
-                            color = Paper.copy(alpha = 0.75f),
-                            fontSize = 18.sp,
-                            modifier = Modifier.padding(top = 12.dp),
-                        )
-                    }
-                }
-                items(rows.size, key = { "row-$it" }) { rowIndex ->
-                    AppRow(
-                        apps = rows[rowIndex],
-                        reorderPackage = state.reorderPackage,
-                        dimmed = focusedKey != null,
-                        requester = ::requester,
-                        onFocus = { focusedKey = it },
-                        onOpen = viewModel::openApp,
-                        onMenu = viewModel::openMenu,
-                    )
-                }
+                    .border(1.5.dp,Color.White.copy(alpha=.88f),RoundedCornerShape(16.dp)))
             }
         }
         ClockCapsule(
@@ -237,129 +302,46 @@ fun HomeScreen(viewModel: HomeViewModel) {
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }
-        if (state.heroExpanded) {
-            HeroFullscreen(
-                heroes = state.heroes,
-                index = state.heroIndex,
-                custom = state.hasCustomHero,
-                onStep = viewModel::stepHero,
-                onPick = viewModel::pickImage,
-                onClear = viewModel::clearCustomHero,
-                onClose = viewModel::onBack,
-            )
-        }
-        state.menuPackage?.let { pkg ->
-            state.apps.find { it.packageName == pkg }?.let { app ->
-                AppMenu(
-                    app = app,
-                    onMove = { viewModel.beginMove(pkg) },
-                    onHide = { viewModel.hide(pkg) },
-                    onInfo = { viewModel.appInfo(pkg) },
-                    onUninstall = { viewModel.uninstall(pkg) },
-                )
+        if (state.heroExpanded || state.menuPackage != null || state.showHidden) {
+            androidx.compose.ui.window.Dialog(
+                onDismissRequest = viewModel::onBack,
+                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
+            ) {
+                if (state.heroExpanded) {
+                    HeroFullscreen(
+                        heroes = state.heroes,
+                        index = state.heroIndex,
+                        custom = state.hasCustomHero,
+                        onStep = viewModel::stepHero,
+                        onPick = viewModel::pickImage,
+                        onClear = viewModel::clearCustomHero,
+                        onClose = viewModel::onBack,
+                    )
+                }
+                state.menuPackage?.let { pkg ->
+                    state.apps.find { it.packageName == pkg }?.let { app ->
+                        AppMenu(
+                            app = app,
+                            onMove = { viewModel.beginMove(pkg) },
+                            onHide = {
+                                val keys=cells.map { it.packageName }
+                                val next=Grid.neighbor(keys,pkg) ?: QuickAction.Settings.key
+                                selected=next
+                                prior=keys.indexOf(next).coerceAtLeast(0)
+                                viewModel.hide(pkg)
+                            },
+                            onInfo = { viewModel.appInfo(pkg) },
+                            onUninstall = { viewModel.uninstall(pkg) },
+                        )
+                    }
+                }
+                if (state.showHidden) {
+                    HiddenManager(
+                        apps = state.apps.filter { it.packageName in state.hiddenPackages },
+                        onShow = viewModel::unhide,
+                    )
+                }
             }
-        }
-        if (state.showHidden) {
-            HiddenManager(
-                apps = state.apps.filter { it.packageName in state.hiddenPackages },
-                onShow = viewModel::unhide,
-                onClose = viewModel::onBack,
-            )
-        }
-    }
-    }
-}
-
-@Composable
-private fun DockPanel(
-    dockApps: List<AppEntry>,
-    reorderPackage: String?,
-    dimmed: Boolean,
-    requester: (String) -> FocusRequester,
-    onFocus: (String) -> Unit,
-    onOpenApp: (String) -> Unit,
-    onOpenAction: (QuickAction) -> Unit,
-    onMenu: (String) -> Unit,
-    onHidden: () -> Unit,
-) {
-    val style = LocalLumenStyle.current
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
-            .background(style.dockFill)
-            .border(1.dp, style.dockBorder, RoundedCornerShape(28.dp))
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-    ) {
-        TvLazyRow(
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
-            pivotOffsets = PivotOffsets(parentFraction = 0.12f),
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-        ) {
-            items(QuickAction.entries.toList(), key = { it.key }) { action ->
-                AppTile(
-                    label = action.label(),
-                    banner = null,
-                    icon = null,
-                    accent = Teal,
-                    iconRes = action.icon(),
-                    focusRequester = requester(action.key),
-                    dimmed = dimmed,
-                    marked = false,
-                    labelColor = style.dockText,
-                    onFocused = { onFocus(action.key) },
-                    onClick = { onOpenAction(action) },
-                    onLongClick = if (action == QuickAction.Settings) onHidden else null,
-                )
-            }
-            items(dockApps, key = { it.packageName }) { app ->
-                AppTile(
-                    label = app.label,
-                    banner = app.banner,
-                    icon = app.icon,
-                    accent = app.accent,
-                    focusRequester = requester(app.packageName),
-                    dimmed = dimmed,
-                    marked = reorderPackage == app.packageName,
-                    labelColor = style.dockText,
-                    onFocused = { onFocus(app.packageName) },
-                    onClick = { onOpenApp(app.packageName) },
-                    onLongClick = { onMenu(app.packageName) },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AppRow(
-    apps: List<AppEntry>,
-    reorderPackage: String?,
-    dimmed: Boolean,
-    requester: (String) -> FocusRequester,
-    onFocus: (String) -> Unit,
-    onOpen: (String) -> Unit,
-    onMenu: (String) -> Unit,
-) {
-    TvLazyRow(
-        modifier = Modifier.height(168.dp),
-        horizontalArrangement = Arrangement.spacedBy(18.dp),
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-        pivotOffsets = PivotOffsets(parentFraction = 0.12f),
-    ) {
-        items(apps, key = { it.packageName }) { app ->
-            AppTile(
-                label = app.label,
-                banner = app.banner,
-                icon = app.icon,
-                accent = app.accent,
-                focusRequester = requester(app.packageName),
-                dimmed = dimmed,
-                marked = reorderPackage == app.packageName,
-                onFocused = { onFocus(app.packageName) },
-                onClick = { onOpen(app.packageName) },
-                onLongClick = { onMenu(app.packageName) },
-            )
         }
     }
 }
@@ -374,18 +356,30 @@ private fun BlurredBackdrop(
             Image(
                 bitmap = image,
                 contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                filterQuality = FilterQuality.Medium,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = 1.12f
+                        scaleY = 1.12f
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            renderEffect = android.graphics.RenderEffect.createBlurEffect(
+                                70f,
+                                70f,
+                                android.graphics.Shader.TileMode.CLAMP,
+                            ).asComposeRenderEffect()
+                        }
+                    },
                 contentScale = ContentScale.Crop,
             )
         }
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = LocalLumenStyle.current.veil)))
+        val veil = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.5f else 0.78f
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = veil)))
         Box(
             Modifier
                 .fillMaxSize()
                 .background(
                     Brush.radialGradient(
-                        colors = listOf(accent.copy(alpha = LocalLumenStyle.current.accentGlow), Color.Transparent),
+                        colors = listOf(accent.copy(alpha = 0.30f), Color.Transparent),
                         radius = 900f,
                     ),
                 ),
@@ -398,12 +392,10 @@ private fun QuickAction.label(): String = when (this) {
     QuickAction.Settings -> stringResource(R.string.action_settings)
     QuickAction.Wifi -> stringResource(R.string.action_wifi)
     QuickAction.Inputs -> stringResource(R.string.action_inputs)
-    QuickAction.Theme -> stringResource(R.string.action_theme)
 }
 
 private fun QuickAction.icon(): Int = when (this) {
     QuickAction.Settings -> R.drawable.ic_settings
     QuickAction.Wifi -> R.drawable.ic_wifi
     QuickAction.Inputs -> R.drawable.ic_inputs
-    QuickAction.Theme -> R.drawable.ic_theme
 }

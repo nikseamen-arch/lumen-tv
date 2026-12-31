@@ -8,7 +8,6 @@ enum class QuickAction {
     Settings,
     Wifi,
     Inputs,
-    Theme,
     ;
 
     val key: String get() = "qa:$name"
@@ -20,6 +19,7 @@ data class AppEntry(
     val banner: ImageBitmap?,
     val icon: ImageBitmap?,
     val accent: Color,
+    val tileColor: Int? = null,
 )
 
 data class HeroSlide(
@@ -27,7 +27,6 @@ data class HeroSlide(
     val titleRes: Int,
     val subtitleRes: Int,
     val image: ImageBitmap?,
-    val backdrop: ImageBitmap?,
     val accent: Color,
     val custom: Boolean,
 )
@@ -47,7 +46,6 @@ data class HomeUiState(
     val focusToken: Int = 0,
     val pendingFocusKey: String? = null,
     val hasCustomHero: Boolean = false,
-    val theme: String = "standard",
 )
 
 sealed interface HomeEffect {

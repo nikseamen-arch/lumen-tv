@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Lumen</string>
-    <string name="hero_swipe_hint">Swipe up for full screen</string>
+    <string name="hero_swipe_hint">Press ↑ for full screen</string>
     <string name="hero_nav_hint">Left and right — another banner</string>
     <string name="hero_pick">Choose image</string>
     <string name="hero_clear">Remove image</string>
@@ -23,7 +23,7 @@
     <string name="menu_hide">Hide</string>
     <string name="menu_info">App info</string>
     <string name="menu_uninstall">Uninstall</string>
-    <string name="reorder_hint">Left and right to move, OK to save, Back to cancel</string>
+    <string name="reorder_hint">Arrows to move, OK to save, Back to cancel</string>
     <string name="reorder_full">The front row already has 12 apps</string>
     <string name="hidden_title">Hidden apps</string>
     <string name="hidden_empty">No hidden apps</string>
@@ -34,9 +34,4 @@
     <string name="clock_content_description">Current time</string>
     <string name="profile_content_description">Profile</string>
     <string name="hero_content_description">Banner: %1$s</string>
-    <string name="action_theme">Theme</string>
-    <string name="theme_standard">Standard</string>
-    <string name="theme_graphite">Graphite</string>
-    <string name="theme_smoked">Smoked glass</string>
-    <string name="theme_frost">Light frost</string>
 </resources>

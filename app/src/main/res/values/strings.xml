@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Lumen</string>
-    <string name="hero_swipe_hint">Смахните вверх, чтобы перейти в полноэкранный режим</string>
+    <string name="hero_swipe_hint">Нажмите ↑ для просмотра на весь экран</string>
     <string name="hero_nav_hint">Влево и вправо — другой баннер</string>
     <string name="hero_pick">Выбрать изображение</string>
     <string name="hero_clear">Убрать изображение</string>
@@ -23,7 +23,7 @@
     <string name="menu_hide">Скрыть</string>
     <string name="menu_info">О приложении</string>
     <string name="menu_uninstall">Удалить</string>
-    <string name="reorder_hint">Влево и вправо — переместить, OK — сохранить, Назад — отмена</string>
+    <string name="reorder_hint">Стрелки — переместить, OK — сохранить, Назад — отмена</string>
     <string name="reorder_full">В первом ряду уже 12 приложений</string>
     <string name="hidden_title">Скрытые приложения</string>
     <string name="hidden_empty">Нет скрытых приложений</string>
@@ -34,9 +34,4 @@
     <string name="clock_content_description">Текущее время</string>
     <string name="profile_content_description">Профиль</string>
     <string name="hero_content_description">Баннер: %1$s</string>
-    <string name="action_theme">Тема</string>
-    <string name="theme_standard">Стандартная</string>
-    <string name="theme_graphite">Графит</string>
-    <string name="theme_smoked">Дымчатое стекло</string>
-    <string name="theme_frost">Светлый иней</string>
 </resources>

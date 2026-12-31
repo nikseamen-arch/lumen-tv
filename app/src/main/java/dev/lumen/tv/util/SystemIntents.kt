@@ -40,7 +40,7 @@ object SystemIntents {
             settings(),
         )
         return candidates.firstOrNull { candidate ->
-            runCatching { candidate.resolveActivity(packageManager) != null }.getOrDefault(false)
+            runCatching { packageManager.resolveActivity(candidate, 0)?.activityInfo?.exported == true }.getOrDefault(false)
         } ?: settings()
     }
 }
