@@ -13,7 +13,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import java.io.InputStream
 import kotlin.math.max
-import kotlin.math.min
 
 fun Drawable.toSoftwareBitmap(width: Int, height: Int): Bitmap {
     val bitmap = Bitmap.createBitmap(width.coerceAtLeast(1), height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
@@ -97,23 +96,68 @@ fun paletteFor(seed: String): Pair<Int, Int> {
     return palettes[Math.floorMod(hash, palettes.size)]
 }
 
-fun decodeSampled(bytes: ByteArray, maxEdge: Int): Bitmap? {
-    if (bytes.isEmpty()) return null
+/** Итоговая длинная сторона не больше maxEdge; поток открывается дважды, целиком в память не читается. */
+fun decodeSampled(open: () -> InputStream?, maxEdge: Int): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    val probe = open() ?: return null
+    probe.use { BitmapFactory.decodeStream(it, null, bounds) }
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    val longest = max(bounds.outWidth, bounds.outHeight)
+    var sample = 1
+    while (longest / (sample * 2) >= maxEdge) sample *= 2
     val options = BitmapFactory.Options().apply {
-        inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight, maxEdge)
+        inSampleSize = sample
         inPreferredConfig = Bitmap.Config.ARGB_8888
     }
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    val decoded = open()?.use { BitmapFactory.decodeStream(it, null, options) } ?: return null
+    val edge = max(decoded.width, decoded.height)
+    if (edge <= maxEdge) return decoded
+    val k = maxEdge.toFloat() / edge
+    return Bitmap.createScaledBitmap(
+        decoded,
+        (decoded.width * k).toInt().coerceAtLeast(1),
+        (decoded.height * k).toInt().coerceAtLeast(1),
+        true,
+    )
 }
 
-fun InputStream.readBitmap(maxEdge: Int): Bitmap? = use { decodeSampled(it.readBytes(), maxEdge) }
+fun InputStream.readBitmap(maxEdge: Int): Bitmap? {
+    val bytes = use { it.readBytes() }
+    return decodeSampled({ bytes.inputStream() }, maxEdge)
+}
 
-private fun sampleSize(width: Int, height: Int, maxEdge: Int): Int {
-    var size = 1
-    val longest = max(width, height)
-    while (longest / size > maxEdge * 2) size *= 2
-    return min(size, 16).coerceAtLeast(1)
+/** Маленькая размытая копия для фона: считается один раз вместо размытия всего экрана. */
+fun Bitmap.softBackdrop(): Bitmap {
+    val w = 128
+    val h = (height * w / width).coerceIn(1, 256)
+    val small = Bitmap.createScaledBitmap(this, w, h, true)
+    var src = IntArray(w * h)
+    small.getPixels(src, 0, w, 0, 0, w, h)
+    repeat(3) {
+        src = boxBlur(src, w, h, 3, horizontal = true)
+        src = boxBlur(src, w, h, 3, horizontal = false)
+    }
+    return Bitmap.createBitmap(src, w, h, Bitmap.Config.ARGB_8888)
+}
+
+private fun boxBlur(src: IntArray, w: Int, h: Int, radius: Int, horizontal: Boolean): IntArray {
+    val out = IntArray(src.size)
+    val count = radius * 2 + 1
+    for (y in 0 until h) {
+        for (x in 0 until w) {
+            var r = 0
+            var g = 0
+            var b = 0
+            for (d in -radius..radius) {
+                val xx = if (horizontal) (x + d).coerceIn(0, w - 1) else x
+                val yy = if (horizontal) y else (y + d).coerceIn(0, h - 1)
+                val p = src[yy * w + xx]
+                r += p shr 16 and 0xFF
+                g += p shr 8 and 0xFF
+                b += p and 0xFF
+            }
+            out[y * w + x] = (0xFF shl 24) or (r / count shl 16) or (g / count shl 8) or (b / count)
+        }
+    }
+    return out
 }

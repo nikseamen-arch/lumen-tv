@@ -38,9 +38,9 @@ APK берётся из Actions → Artifacts.
 
 ## Сборка
 
-Actions → **Build debug APK** → Artifacts → `lumen-tv-debug`.
+Actions → **Build debug APK** → Artifacts → `lumen-tv`.
 
-Локально: JDK 17, Android SDK 34, `./gradlew :app:assembleDebug`.
+Локально: JDK 17, Android SDK 34, `./gradlew :app:assembleRelease`.
 
 ## Дерево
 

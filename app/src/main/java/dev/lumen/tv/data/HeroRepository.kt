@@ -7,12 +7,13 @@ import dev.lumen.tv.R
 import dev.lumen.tv.model.HeroSlide
 import dev.lumen.tv.util.asComposeImage
 import dev.lumen.tv.util.decodeSampled
+import dev.lumen.tv.util.softBackdrop
 import dev.lumen.tv.util.readBitmap
 import dev.lumen.tv.util.sampleAccent
 
 class HeroRepository(private val context: Context) {
-    fun load(customHeroUri: String?): List<HeroSlide> {
-        val slides = BUILTIN.map { spec ->
+    private val builtin: List<HeroSlide> by lazy {
+        BUILTIN.map { spec ->
             val bitmap = runCatching {
                 context.assets.open(spec.asset).readBitmap(MAX_EDGE)
             }.getOrNull()
@@ -21,29 +22,31 @@ class HeroRepository(private val context: Context) {
                 titleRes = spec.titleRes,
                 subtitleRes = spec.subtitleRes,
                 image = bitmap?.asComposeImage(),
+                backdrop = bitmap?.softBackdrop()?.asComposeImage(),
                 accent = bitmap?.sampleAccent() ?: spec.fallback,
                 custom = false,
             )
         }
-        val custom = customHeroUri?.let { decodeCustom(it) }
-        return if (custom != null) slides + custom else slides
     }
+
+    fun load(customHeroUri: String?): List<HeroSlide> {
+        val custom = customHeroUri?.let { decodeCustom(it) }
+        return if (custom != null) builtin + custom else builtin
+    }
+
+    fun canDecode(uri: String): Boolean = decodeCustom(uri) != null
 
     private fun decodeCustom(uriString: String): HeroSlide? {
         val bitmap = runCatching {
-            context.contentResolver.openInputStream(Uri.parse(uriString))?.readBitmap(MAX_EDGE)
-                ?: Uri.parse(uriString).let { uri ->
-                    context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { fd ->
-                        val bytes = fd.createInputStream().use { it.readBytes() }
-                        decodeSampled(bytes, MAX_EDGE)
-                    }
-                }
+            val uri = Uri.parse(uriString)
+            decodeSampled({ context.contentResolver.openInputStream(uri) }, MAX_EDGE)
         }.getOrNull() ?: return null
         return HeroSlide(
             id = "custom",
             titleRes = R.string.hero_custom_title,
             subtitleRes = R.string.hero_custom_sub,
             image = bitmap.asComposeImage(),
+            backdrop = bitmap.softBackdrop().asComposeImage(),
             accent = bitmap.sampleAccent(),
             custom = true,
         )

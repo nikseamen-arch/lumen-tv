@@ -26,6 +26,7 @@ data class HeroSlide(
     val titleRes: Int,
     val subtitleRes: Int,
     val image: ImageBitmap?,
+    val backdrop: ImageBitmap?,
     val accent: Color,
     val custom: Boolean,
 )

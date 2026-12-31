@@ -1,15 +1,20 @@
 package dev.lumen.tv.data
 
 import android.content.Context
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import java.io.IOException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
 
 data class UserPrefs(
     val dockOrder: List<String> = emptyList(),
@@ -18,24 +23,48 @@ data class UserPrefs(
     val customHero: String? = null,
 )
 
-private val Context.lumenStore by preferencesDataStore(name = "lumen")
+private val Context.lumenStore by preferencesDataStore(
+    name = "lumen",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+)
 
 class PreferencesRepository(context: Context) {
     private val store = context.applicationContext.lumenStore
 
+    // При ошибке чтения ждём и повторяем: настройки по умолчанию не подставляются.
     val flow: Flow<UserPrefs> = store.data
+        .retryWhen { cause, _ ->
+            if (cause is IOException) {
+                delay(1_000)
+                true
+            } else {
+                false
+            }
+        }
         .map { prefs -> prefs.toUserPrefs() }
-        .catch { emit(UserPrefs()) }
 
-    suspend fun setDock(order: List<String>, ready: Boolean) {
+    suspend fun setDock(order: List<String>) {
+        store.edit { prefs -> prefs.writeDock(order) }
+    }
+
+    suspend fun initDock(order: List<String>) {
+        store.edit { prefs -> if (prefs[Keys.READY] != true) prefs.writeDock(order) }
+    }
+
+    suspend fun hide(packageName: String) {
         store.edit { prefs ->
-            prefs[Keys.DOCK] = order.joinToString(",")
-            prefs[Keys.READY] = ready
+            prefs[Keys.HIDDEN] = (prefs[Keys.HIDDEN] ?: emptySet()) + packageName
+            prefs.writeDock(prefs.toUserPrefs().dockOrder - packageName)
         }
     }
 
-    suspend fun setHidden(hidden: Set<String>) {
-        store.edit { prefs -> prefs[Keys.HIDDEN] = hidden }
+    suspend fun unhide(packageName: String) {
+        store.edit { prefs -> prefs[Keys.HIDDEN] = (prefs[Keys.HIDDEN] ?: emptySet()) - packageName }
+    }
+
+    private fun MutablePreferences.writeDock(order: List<String>) {
+        this[Keys.DOCK] = order.joinToString(",")
+        this[Keys.READY] = true
     }
 
     suspend fun setCustomHero(uri: String?) {

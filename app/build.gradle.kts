@@ -14,8 +14,8 @@ android {
         applicationId = "dev.lumen.tv"
         minSdk = 28
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
     }
 
     // Ключ в репозиторий не кладётся: debug.keystore берётся из корня проекта (на CI из секрета).
@@ -33,7 +33,10 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            // Тот же ключ, что и раньше: обновление ставится поверх 1.0.0.
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

@@ -1,11 +1,9 @@
 package dev.lumen.tv.ui.components
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -20,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -209,13 +208,12 @@ private fun TileFace(
 
 @Composable
 private fun Sheen() {
-    val transition = rememberInfiniteTransition(label = "sheen")
-    val shift by transition.animateFloat(
-        initialValue = -0.4f,
-        targetValue = 1.4f,
-        animationSpec = infiniteRepeatable(tween(durationMillis = 1500, easing = LinearEasing)),
-        label = "sheen-shift",
-    )
+    // Блик проходит один раз при получении фокуса, дальше плитка не перерисовывается.
+    val progress = remember { Animatable(-0.4f) }
+    LaunchedEffect(Unit) {
+        progress.animateTo(1.4f, tween(durationMillis = 700, easing = LinearEasing))
+    }
+    val shift = progress.value
     Box(
         modifier = Modifier
             .fillMaxSize()

@@ -200,7 +200,7 @@ fun HeroFullscreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             HeroButton(stringResource(R.string.hero_pick), onPick)
-            if (custom && heroes.getOrNull(index)?.custom == true) {
+            if (custom && (heroes.getOrNull(index)?.custom == true || heroes.none { it.custom })) {
                 HeroButton(stringResource(R.string.hero_clear), onClear)
             }
             HeroButton(stringResource(R.string.hero_close), onClose)

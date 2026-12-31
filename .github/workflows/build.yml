@@ -1,4 +1,4 @@
-name: Build debug APK
+name: Build APK
 
 on:
   push:
@@ -41,12 +41,12 @@ jobs:
           fi
           echo "$KEYSTORE_B64" | base64 -d > debug.keystore
 
-      - name: Assemble debug APK
-        run: chmod +x ./gradlew && ./gradlew :app:assembleDebug --stacktrace --no-daemon
+      - name: Assemble release APK
+        run: chmod +x ./gradlew && ./gradlew :app:assembleRelease --stacktrace --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: lumen-tv-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: lumen-tv
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error

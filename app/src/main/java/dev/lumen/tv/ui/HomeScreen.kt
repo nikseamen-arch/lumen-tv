@@ -2,7 +2,6 @@
 
 package dev.lumen.tv.ui
 
-import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -32,8 +31,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asComposeRenderEffect
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -48,6 +46,7 @@ import androidx.tv.foundation.PivotOffsets
 import androidx.tv.foundation.lazy.list.TvLazyColumn
 import androidx.tv.foundation.lazy.list.TvLazyRow
 import androidx.tv.foundation.lazy.list.items
+import androidx.tv.foundation.lazy.list.rememberTvLazyListState
 import dev.lumen.tv.R
 import dev.lumen.tv.model.AppEntry
 import dev.lumen.tv.model.QuickAction
@@ -69,14 +68,21 @@ fun HomeScreen(viewModel: HomeViewModel) {
     var focusedKey by remember { mutableStateOf<String?>(null) }
     fun requester(key: String) = requesters.getOrPut(key) { FocusRequester() }
 
-    val shown = state.apps.filter { it.packageName !in state.hiddenPackages }
-    val dockApps = state.dockOrder.mapNotNull { pkg -> shown.find { it.packageName == pkg } }
-    val rest = shown.filter { it.packageName !in state.dockOrder }
-    val rows = rest.chunked(6)
-    val dockKeys = buildSet {
-        QuickAction.entries.forEach { add(it.key) }
-        dockApps.forEach { add(it.packageName) }
+    val shown = remember(state.apps, state.hiddenPackages) {
+        state.apps.filter { it.packageName !in state.hiddenPackages }
     }
+    val dockApps = remember(shown, state.dockOrder) {
+        val byPackage = shown.associateBy { it.packageName }
+        state.dockOrder.mapNotNull { byPackage[it] }
+    }
+    val rows = remember(shown, state.dockOrder) {
+        val docked = state.dockOrder.toHashSet()
+        shown.filter { it.packageName !in docked }.chunked(6)
+    }
+    val dockKeys = remember(dockApps) {
+        QuickAction.entries.map { it.key }.toSet() + dockApps.map { it.packageName }
+    }
+    val listState = rememberTvLazyListState()
     val focusedAccent = shown.find { it.packageName == focusedKey }?.accent
         ?: state.heroes.getOrNull(state.heroIndex)?.accent
         ?: Teal
@@ -87,6 +93,16 @@ fun HomeScreen(viewModel: HomeViewModel) {
         val key = focusedKey ?: QuickAction.Settings.key
         androidx.compose.runtime.withFrameNanos { }
         runCatching { requesters[key]?.requestFocus() }
+    }
+    // Плитка в фокусе пропала (скрыли или удалили): фокус возвращается на «Настройки».
+    val focusLost = !state.loading && focusedKey != null && focusedKey !in dockKeys &&
+        shown.none { it.packageName == focusedKey }
+    LaunchedEffect(focusLost, state.menuPackage, state.showHidden) {
+        if (!focusLost || state.menuPackage != null || state.showHidden) return@LaunchedEffect
+        listState.scrollToItem(0)
+        androidx.compose.runtime.withFrameNanos { }
+        focusedKey = QuickAction.Settings.key
+        runCatching { requesters[QuickAction.Settings.key]?.requestFocus() }
     }
     LaunchedEffect(state.pendingFocusKey) {
         val key = state.pendingFocusKey ?: return@LaunchedEffect
@@ -129,7 +145,7 @@ fun HomeScreen(viewModel: HomeViewModel) {
     ) {
         val heroHeight = maxHeight * 0.60f
         BlurredBackdrop(
-            image = state.heroes.getOrNull(state.heroIndex)?.image,
+            image = state.heroes.getOrNull(state.heroIndex)?.backdrop,
             accent = accent,
         )
         Column(Modifier.fillMaxSize()) {
@@ -141,6 +157,7 @@ fun HomeScreen(viewModel: HomeViewModel) {
                     .height(heroHeight),
             )
             TvLazyColumn(
+                state = listState,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
@@ -241,6 +258,7 @@ fun HomeScreen(viewModel: HomeViewModel) {
             HiddenManager(
                 apps = state.apps.filter { it.packageName in state.hiddenPackages },
                 onShow = viewModel::unhide,
+                onClose = viewModel::onBack,
             )
         }
     }
@@ -347,24 +365,12 @@ private fun BlurredBackdrop(
             Image(
                 bitmap = image,
                 contentDescription = null,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = 1.12f
-                        scaleY = 1.12f
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            renderEffect = android.graphics.RenderEffect.createBlurEffect(
-                                70f,
-                                70f,
-                                android.graphics.Shader.TileMode.CLAMP,
-                            ).asComposeRenderEffect()
-                        }
-                    },
+                modifier = Modifier.fillMaxSize(),
+                filterQuality = FilterQuality.Medium,
                 contentScale = ContentScale.Crop,
             )
         }
-        val veil = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.5f else 0.78f
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = veil)))
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)))
         Box(
             Modifier
                 .fillMaxSize()

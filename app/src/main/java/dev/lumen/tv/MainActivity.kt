@@ -62,6 +62,11 @@ class MainActivity : ComponentActivity() {
         viewModel.onHostResume()
     }
 
+    override fun onPause() {
+        viewModel.onHostPause()
+        super.onPause()
+    }
+
     private fun open(intent: android.content.Intent) {
         try {
             startActivity(intent)

@@ -68,6 +68,7 @@ fun AppMenu(
 fun HiddenManager(
     apps: List<AppEntry>,
     onShow: (String) -> Unit,
+    onClose: () -> Unit,
 ) {
     val first = remember { FocusRequester() }
     Scrim {
@@ -88,8 +89,9 @@ fun HiddenManager(
                     text = stringResource(R.string.hidden_empty),
                     color = Paper.copy(alpha = 0.7f),
                     fontSize = 16.sp,
-                    modifier = Modifier.padding(top = 16.dp),
+                    modifier = Modifier.padding(top = 16.dp, bottom = 16.dp),
                 )
+                MenuButton(stringResource(R.string.hero_close), first, onClose)
             } else {
                 TvLazyColumn(
                     modifier = Modifier

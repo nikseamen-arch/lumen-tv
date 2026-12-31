@@ -20,6 +20,9 @@ import java.util.Locale
 class AppRepository(private val context: Context) {
     private val packageManager = context.packageManager
 
+    private var cache: Map<String, AppEntry> = emptyMap()
+
+    /** Вызывается только из одной задачи за раз (см. HomeViewModel.refreshApps). */
     fun loadApps(): List<AppEntry> {
         val chosen = LinkedHashMap<String, ResolveInfo>()
         query(Intent.CATEGORY_LEANBACK_LAUNCHER).forEach { info ->
@@ -33,8 +36,19 @@ class AppRepository(private val context: Context) {
             }
         }
         val collator = Collator.getInstance(Locale.getDefault())
-        return chosen.values
-            .mapNotNull { runCatching { toEntry(it) }.getOrNull() }
+        val config = context.resources.configuration
+        val look = "${config.locales.toLanguageTags()}/${config.densityDpi}"
+        val next = HashMap<String, AppEntry>()
+        val entries = chosen.values.mapNotNull { info ->
+            runCatching {
+                val packageName = info.activityInfo.packageName
+                val updated = packageManager.getPackageInfo(packageName, 0).lastUpdateTime
+                val key = "$packageName/${info.activityInfo.name}/$updated/$look"
+                (cache[key] ?: toEntry(info)).also { next[key] = it }
+            }.getOrNull()
+        }
+        cache = next
+        return entries
             .sortedWith { left, right -> collator.compare(left.label, right.label) }
     }
 
@@ -62,6 +76,7 @@ class AppRepository(private val context: Context) {
             addAction(Intent.ACTION_PACKAGE_ADDED)
             addAction(Intent.ACTION_PACKAGE_REMOVED)
             addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addAction(Intent.ACTION_PACKAGE_CHANGED)
             addDataScheme("package")
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
