@@ -17,6 +17,7 @@ import dev.lumen.tv.ui.theme.LumenTheme
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private var showingCrash = false
     private val viewModel: HomeViewModel by viewModels()
 
     private val pickImage = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -31,7 +32,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        CrashScreen.install(this)
         super.onCreate(savedInstanceState)
+        showingCrash = CrashScreen.showIfCrashed(this)
+        if (showingCrash) return
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
@@ -59,11 +63,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        viewModel.onHostResume()
+        if (!showingCrash) viewModel.onHostResume()
     }
 
     override fun onPause() {
-        viewModel.onHostPause()
+        if (!showingCrash) viewModel.onHostPause()
         super.onPause()
     }
 

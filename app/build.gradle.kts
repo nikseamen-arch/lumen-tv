@@ -14,8 +14,8 @@ android {
         applicationId = "dev.lumen.tv"
         minSdk = 28
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.2.1"
     }
 
     // Ключ в репозиторий не кладётся: debug.keystore берётся из корня проекта (на CI из секрета).

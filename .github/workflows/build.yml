@@ -42,11 +42,18 @@ jobs:
           echo "$KEYSTORE_B64" | base64 -d > debug.keystore
 
       - name: Assemble release APK
-        run: chmod +x ./gradlew && ./gradlew :app:assembleRelease --stacktrace --no-daemon
+        run: chmod +x ./gradlew && ./gradlew :app:assembleRelease :app:assembleDebug --stacktrace --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: lumen-tv
           path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumen-tv-debug
+          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
