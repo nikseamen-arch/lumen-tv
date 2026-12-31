@@ -38,6 +38,12 @@ object CrashScreen {
     fun showIfCrashed(activity: Activity): Boolean {
         val report = runCatching { file(activity).takeIf { it.exists() }?.readText() }.getOrNull()
             ?: return false
+        // Отчёт от прошлой версии после обновления не показываем.
+        val version = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName
+        if (!report.startsWith("Lumen $version,")) {
+            file(activity).delete()
+            return false
+        }
         val retry = Button(activity).apply {
             text = "Запустить снова"
             setOnClickListener {
