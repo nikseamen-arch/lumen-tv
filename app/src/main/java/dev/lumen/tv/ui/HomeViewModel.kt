@@ -1,0 +1,282 @@
+package dev.lumen.tv.ui
+
+import android.app.Application
+import android.os.SystemClock
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import dev.lumen.tv.R
+import dev.lumen.tv.data.AppRepository
+import dev.lumen.tv.data.HeroRepository
+import dev.lumen.tv.data.PreferencesRepository
+import dev.lumen.tv.data.UserPrefs
+import dev.lumen.tv.model.AppEntry
+import dev.lumen.tv.model.HeroSlide
+import dev.lumen.tv.model.HomeEffect
+import dev.lumen.tv.model.HomeUiState
+import dev.lumen.tv.model.QuickAction
+import dev.lumen.tv.util.DockOrder
+import dev.lumen.tv.util.SystemIntents
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class HomeViewModel(app: Application) : AndroidViewModel(app) {
+    private val apps = AppRepository(app)
+    private val heroes = HeroRepository(app)
+    private val prefs = PreferencesRepository(app)
+
+    private val _state = MutableStateFlow(HomeUiState())
+    val state: StateFlow<HomeUiState> = _state.asStateFlow()
+
+    private val _effects = MutableSharedFlow<HomeEffect>(extraBufferCapacity = 8)
+    val effects: SharedFlow<HomeEffect> = _effects.asSharedFlow()
+
+    private var rawApps: List<AppEntry> = emptyList()
+    private var userPrefs = UserPrefs()
+    private var slides: List<HeroSlide> = emptyList()
+    private var reorderSnapshot: List<String>? = null
+    private var appsLoaded = false
+    private var ensuredDock = false
+    private var loadGeneration = 0
+    private var nextAdvanceAt = SystemClock.elapsedRealtime() + HERO_PERIOD_MS
+    private var unregister: (() -> Unit)? = null
+
+    init {
+        unregister = apps.listen { refreshApps() }
+        viewModelScope.launch {
+            prefs.flow.collect { snapshot ->
+                val customChanged = snapshot.customHero != userPrefs.customHero
+                val openedCustom = customChanged && !snapshot.customHero.isNullOrBlank()
+                userPrefs = snapshot
+                slides = withContext(Dispatchers.IO) { heroes.load(snapshot.customHero) }
+                publish(bumpFocus = false)
+                if (openedCustom) {
+                    _state.update {
+                        it.copy(
+                            heroIndex = slides.lastIndex.coerceAtLeast(0),
+                            heroExpanded = true,
+                        )
+                    }
+                    armHeroClock()
+                }
+            }
+        }
+        refreshApps()
+        viewModelScope.launch {
+            while (isActive) {
+                kotlinx.coroutines.delay(400)
+                val now = SystemClock.elapsedRealtime()
+                val current = _state.value
+                val paused = current.heroExpanded ||
+                    current.reorderPackage != null ||
+                    current.menuPackage != null ||
+                    current.showHidden
+                if (!paused && now >= nextAdvanceAt && slides.size > 1) {
+                    _state.update { it.copy(heroIndex = (it.heroIndex + 1) % slides.size) }
+                    nextAdvanceAt = now + HERO_PERIOD_MS
+                }
+            }
+        }
+    }
+
+    fun refreshApps() {
+        val generation = ++loadGeneration
+        viewModelScope.launch {
+            val loaded = withContext(Dispatchers.IO) { apps.loadApps() }
+            if (generation != loadGeneration) return@launch
+            rawApps = loaded
+            appsLoaded = true
+            if (slides.isEmpty()) {
+                slides = withContext(Dispatchers.IO) { heroes.load(userPrefs.customHero) }
+            }
+            publish(bumpFocus = _state.value.loading)
+        }
+    }
+
+    fun onHostResume() {
+        refreshApps()
+        _state.update { it.copy(focusToken = it.focusToken + 1) }
+    }
+
+    fun onBack() {
+        val current = _state.value
+        when {
+            current.menuPackage != null ->
+                _state.update { it.copy(menuPackage = null, focusToken = it.focusToken + 1) }
+            current.showHidden ->
+                _state.update { it.copy(showHidden = false, focusToken = it.focusToken + 1) }
+            current.reorderPackage != null -> cancelReorder()
+            current.heroExpanded ->
+                _state.update { it.copy(heroExpanded = false, focusToken = it.focusToken + 1) }
+            else -> _state.update { it.copy(pendingFocusKey = QuickAction.Settings.key) }
+        }
+    }
+
+    fun expandHero() {
+        if (_state.value.heroes.isEmpty()) return
+        _state.update { it.copy(heroExpanded = true) }
+    }
+
+    fun stepHero(delta: Int) {
+        if (slides.isEmpty()) return
+        _state.update { it.copy(heroIndex = Math.floorMod(it.heroIndex + delta, slides.size)) }
+        armHeroClock()
+    }
+
+    fun openApp(packageName: String) {
+        if (_state.value.reorderPackage != null) {
+            commitReorder()
+            return
+        }
+        val intent = apps.launchIntent(packageName)
+        if (intent == null) fail(text(R.string.launch_failed)) else _effects.tryEmit(HomeEffect.OpenIntent(intent))
+    }
+
+    fun openAction(action: QuickAction) {
+        val intent = when (action) {
+            QuickAction.Settings -> SystemIntents.settings()
+            QuickAction.Wifi -> SystemIntents.wifi()
+            QuickAction.Inputs -> SystemIntents.inputs(getApplication<Application>().packageManager)
+        }
+        _effects.tryEmit(HomeEffect.OpenIntent(intent))
+    }
+
+    fun openMenu(packageName: String) {
+        if (_state.value.reorderPackage != null) return
+        _state.update { it.copy(menuPackage = packageName, showHidden = false) }
+    }
+
+    fun openHidden() {
+        _state.update { it.copy(showHidden = true, menuPackage = null) }
+    }
+
+    fun beginMove(packageName: String) {
+        if (rawApps.none { it.packageName == packageName }) return
+        val current = _state.value.dockOrder
+        if (packageName !in current && current.size >= DockOrder.MAX) {
+            fail(text(R.string.reorder_full))
+            _state.update { it.copy(menuPackage = null) }
+            return
+        }
+        reorderSnapshot = current
+        val next = if (packageName in current) current else current + packageName
+        viewModelScope.launch { prefs.setDock(next, ready = true) }
+        _state.update { it.copy(menuPackage = null, reorderPackage = packageName) }
+    }
+
+    fun nudge(delta: Int) {
+        val packageName = _state.value.reorderPackage ?: return
+        val moved = DockOrder.move(_state.value.dockOrder, packageName, delta)
+        if (moved == _state.value.dockOrder) return
+        viewModelScope.launch { prefs.setDock(moved, ready = true) }
+    }
+
+    fun commitReorder() {
+        reorderSnapshot = null
+        _state.update { it.copy(reorderPackage = null, focusToken = it.focusToken + 1) }
+    }
+
+    fun cancelReorder() {
+        val snapshot = reorderSnapshot
+        reorderSnapshot = null
+        _state.update { it.copy(reorderPackage = null, focusToken = it.focusToken + 1) }
+        if (snapshot != null) {
+            viewModelScope.launch { prefs.setDock(snapshot, ready = true) }
+        }
+    }
+
+    fun hide(packageName: String) {
+        viewModelScope.launch {
+            prefs.setHidden(userPrefs.hidden + packageName)
+            prefs.setDock(userPrefs.dockOrder.filterNot { it == packageName }, ready = true)
+        }
+        _state.update { it.copy(menuPackage = null) }
+    }
+
+    fun unhide(packageName: String) {
+        viewModelScope.launch { prefs.setHidden(userPrefs.hidden - packageName) }
+    }
+
+    fun appInfo(packageName: String) {
+        _state.update { it.copy(menuPackage = null) }
+        _effects.tryEmit(HomeEffect.OpenIntent(SystemIntents.appDetails(packageName)))
+    }
+
+    fun uninstall(packageName: String) {
+        _state.update { it.copy(menuPackage = null) }
+        _effects.tryEmit(HomeEffect.OpenIntent(SystemIntents.uninstall(packageName)))
+    }
+
+    fun pickImage() {
+        _effects.tryEmit(HomeEffect.PickImage)
+    }
+
+    fun setCustomHero(uri: String) {
+        viewModelScope.launch { prefs.setCustomHero(uri) }
+    }
+
+    fun clearCustomHero() {
+        viewModelScope.launch { prefs.setCustomHero(null) }
+        armHeroClock()
+    }
+
+    fun fail(text: String) {
+        _state.update { it.copy(message = text) }
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(2600)
+            _state.update { if (it.message == text) it.copy(message = null) else it }
+        }
+    }
+
+    fun consumePendingFocus() {
+        _state.update { it.copy(pendingFocusKey = null) }
+    }
+
+    override fun onCleared() {
+        unregister?.invoke()
+        unregister = null
+    }
+
+    private fun publish(bumpFocus: Boolean) {
+        val hidden = userPrefs.hidden
+        val visible = rawApps.filter { it.packageName !in hidden }
+        var dock = userPrefs.dockOrder.filter { pkg -> visible.any { it.packageName == pkg } }
+        if (!userPrefs.dockReady && !ensuredDock && visible.isNotEmpty()) {
+            ensuredDock = true
+            dock = visible.take(6).map { it.packageName }
+            val initial = dock
+            viewModelScope.launch { prefs.setDock(initial, ready = true) }
+        }
+        val count = slides.size
+        _state.update { prev ->
+            prev.copy(
+                loading = !appsLoaded,
+                apps = rawApps,
+                hiddenPackages = hidden,
+                dockOrder = dock,
+                heroes = slides,
+                heroIndex = if (count == 0) 0 else prev.heroIndex.coerceIn(0, count - 1),
+                focusToken = if (bumpFocus) prev.focusToken + 1 else prev.focusToken,
+                hasCustomHero = userPrefs.customHero != null,
+            )
+        }
+    }
+
+    private fun armHeroClock() {
+        nextAdvanceAt = SystemClock.elapsedRealtime() + HERO_PERIOD_MS
+    }
+
+    private fun text(resId: Int): String = getApplication<Application>().getString(resId)
+
+    private companion object {
+        const val HERO_PERIOD_MS = 8_000L
+    }
+}

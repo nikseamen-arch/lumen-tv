@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lumen</string>
+    <string name="hero_swipe_hint">Swipe up for full screen</string>
+    <string name="hero_nav_hint">Left and right — another banner</string>
+    <string name="hero_pick">Choose image</string>
+    <string name="hero_clear">Remove image</string>
+    <string name="hero_close">Close</string>
+    <string name="hero_aurora_title">Northern lights</string>
+    <string name="hero_aurora_sub">Quiet fjord</string>
+    <string name="hero_horizon_title">Quiet horizon</string>
+    <string name="hero_horizon_sub">Blue hour</string>
+    <string name="hero_city_title">City of lights</string>
+    <string name="hero_city_sub">Night waterfront</string>
+    <string name="hero_nebula_title">Deep space</string>
+    <string name="hero_nebula_sub">Dust and stars</string>
+    <string name="hero_custom_title">My image</string>
+    <string name="hero_custom_sub">From the gallery</string>
+    <string name="action_settings">Settings</string>
+    <string name="action_wifi">Wi-Fi</string>
+    <string name="action_inputs">Inputs (HDMI)</string>
+    <string name="menu_move">Move</string>
+    <string name="menu_hide">Hide</string>
+    <string name="menu_info">App info</string>
+    <string name="menu_uninstall">Uninstall</string>
+    <string name="reorder_hint">Left and right to move, OK to save, Back to cancel</string>
+    <string name="reorder_full">The front row already has 12 apps</string>
+    <string name="hidden_title">Hidden apps</string>
+    <string name="hidden_empty">No hidden apps</string>
+    <string name="hidden_show">Show</string>
+    <string name="empty_apps">No apps to show</string>
+    <string name="launch_failed">Could not open the app</string>
+    <string name="action_failed">This action is not available on this device</string>
+    <string name="clock_content_description">Current time</string>
+    <string name="profile_content_description">Profile</string>
+    <string name="hero_content_description">Banner: %1$s</string>
+</resources>

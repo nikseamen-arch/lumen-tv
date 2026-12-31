@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lumen</string>
+    <string name="hero_swipe_hint">Смахните вверх, чтобы перейти в полноэкранный режим</string>
+    <string name="hero_nav_hint">Влево и вправо — другой баннер</string>
+    <string name="hero_pick">Выбрать изображение</string>
+    <string name="hero_clear">Убрать изображение</string>
+    <string name="hero_close">Закрыть</string>
+    <string name="hero_aurora_title">Северное сияние</string>
+    <string name="hero_aurora_sub">Тихий фьорд</string>
+    <string name="hero_horizon_title">Тихий горизонт</string>
+    <string name="hero_horizon_sub">Синий час</string>
+    <string name="hero_city_title">Город огней</string>
+    <string name="hero_city_sub">Ночная набережная</string>
+    <string name="hero_nebula_title">Глубокий космос</string>
+    <string name="hero_nebula_sub">Пыль и звёзды</string>
+    <string name="hero_custom_title">Моё изображение</string>
+    <string name="hero_custom_sub">Из галереи</string>
+    <string name="action_settings">Настройки</string>
+    <string name="action_wifi">Wi-Fi</string>
+    <string name="action_inputs">Источники сигнала (HDMI)</string>
+    <string name="menu_move">Переместить</string>
+    <string name="menu_hide">Скрыть</string>
+    <string name="menu_info">О приложении</string>
+    <string name="menu_uninstall">Удалить</string>
+    <string name="reorder_hint">Влево и вправо — переместить, OK — сохранить, Назад — отмена</string>
+    <string name="reorder_full">В первом ряду уже 12 приложений</string>
+    <string name="hidden_title">Скрытые приложения</string>
+    <string name="hidden_empty">Нет скрытых приложений</string>
+    <string name="hidden_show">Показать</string>
+    <string name="empty_apps">Нет приложений для отображения</string>
+    <string name="launch_failed">Не удалось открыть приложение</string>
+    <string name="action_failed">Это действие недоступно на этом устройстве</string>
+    <string name="clock_content_description">Текущее время</string>
+    <string name="profile_content_description">Профиль</string>
+    <string name="hero_content_description">Баннер: %1$s</string>
+</resources>
