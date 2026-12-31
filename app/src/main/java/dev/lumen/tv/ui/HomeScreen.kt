@@ -70,6 +70,8 @@ import dev.lumen.tv.ui.components.HeroFullscreen
 import dev.lumen.tv.ui.components.HeroPane
 import dev.lumen.tv.ui.components.HiddenManager
 import dev.lumen.tv.ui.theme.Ink
+import dev.lumen.tv.ui.theme.LocalLumenStyle
+import dev.lumen.tv.ui.theme.LumenStyles
 import dev.lumen.tv.ui.theme.LumenText
 import dev.lumen.tv.ui.theme.Paper
 import dev.lumen.tv.ui.theme.Teal
@@ -81,15 +83,17 @@ fun HomeScreen(viewModel: HomeViewModel, measure:()->Unit) {
     var panel by remember { mutableStateOf(false) }
     var look by remember { mutableStateOf(Appearance(prefs.getInt("size",75),prefs.getBoolean("labels",false),prefs.getBoolean("styled",true),prefs.getBoolean("glow",true),prefs.getInt("glass",65),
         prefs.getBoolean("compact",true),prefs.getInt("preview",25),prefs.getBoolean("glossy",true),
-        prefs.getInt("shine",20),prefs.getInt("zoom",10),prefs.getBoolean("smooth",true),prefs.getInt("speed",1),prefs.getBoolean("lite",true))) }
+        prefs.getInt("shine",20),prefs.getInt("zoom",10),prefs.getBoolean("smooth",true),prefs.getInt("speed",1),prefs.getBoolean("lite",true),prefs.getString("theme","standard") ?: "standard")) }
+    androidx.compose.runtime.CompositionLocalProvider(LocalLumenStyle provides LumenStyles.byId(look.theme)) {
     if (panel) Panel(look, { value ->
         look=value
         prefs.edit().putInt("size",value.size).putBoolean("labels",value.labels).putBoolean("styled",value.styled).putBoolean("glow",value.glow).putInt("glass",value.transparency)
             .putBoolean("compact",value.compact).putInt("preview",value.preview).putBoolean("glossy",value.glossy)
-            .putInt("shine",value.shine).putInt("zoom",value.zoom).putBoolean("smooth",value.smooth).putInt("speed",value.speed).putBoolean("lite",value.lite).apply()
+            .putInt("shine",value.shine).putInt("zoom",value.zoom).putBoolean("smooth",value.smooth).putInt("speed",value.speed).putBoolean("lite",value.lite).putString("theme",value.theme).apply()
     }, {panel=false}, viewModel::openHidden, viewModel::expandHero,viewModel.interval.collectAsStateWithLifecycle().value,viewModel::changeInterval,measure)
     androidx.compose.runtime.CompositionLocalProvider(LocalLook provides look) {
         Desktop(viewModel) { panel=true }
+    }
     }
 }
 
@@ -216,17 +220,19 @@ private fun Desktop(viewModel:HomeViewModel, settings:()->Unit) {
         val heroHeight=maxHeight-rowH-preview-if(fraction==100) maxHeight*.026f else 0.dp
         val strength=(100-LocalLook.current.transparency)/100f
         val edge=RoundedCornerShape(h*.32f)
+        val style=LocalLumenStyle.current
+        val glass=if(strength>0f) style.minGlass+(1f-style.minGlass)*strength else 0f
         HeroPane(state.heroes,state.heroIndex,Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
             0f to Color.Transparent,.48f to Color.Transparent,1f to Color.Black.copy(alpha=.54f))))
         Box(Modifier.fillMaxWidth().padding(top=heroHeight).height(rowH*2).clipToBounds()) {
-            if(strength>0f) Box(Modifier.padding(horizontal=side*.51f)
+            if(glass>0f) Box(Modifier.padding(horizontal=side*.51f)
                 .fillMaxWidth().height(rowH).clip(edge)
-                .background(Color(0xff171822).copy(alpha=strength))
-                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha=.33f*strength),
-                    Color.White.copy(alpha=.06f*strength),Color.Black.copy(alpha=.15f*strength))))
-                .border(1.dp,Brush.verticalGradient(listOf(Color.White.copy(alpha=.66f*strength),
-                    Color.White.copy(alpha=.12f*strength))),edge))
+                .background(style.glass.copy(alpha=glass))
+                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha=.33f*glass*style.sheen),
+                    Color.White.copy(alpha=.06f*glass*style.sheen),Color.Black.copy(alpha=.15f*glass*style.sheen))))
+                .border(1.dp,Brush.verticalGradient(listOf(style.edge.copy(alpha=.66f*glass),
+                    style.edge.copy(alpha=.12f*glass))),edge))
             val first by remember(motion) { androidx.compose.runtime.derivedStateOf {
                 kotlin.math.floor(motion.value).toInt()
             } }
@@ -254,7 +260,8 @@ private fun Desktop(viewModel:HomeViewModel, settings:()->Unit) {
                                 AppTile(entry,w,h,i==current && slot==turns*rowCount+top,
                                     moving==entry.packageName,action?.icon(),
                                     { select(i); if(moving!=null) viewModel.commitReorder() else activate(entry,false) },
-                                    { select(i); if(moving==null) activate(entry,true) })
+                                    { select(i); if(moving==null) activate(entry,true) },
+                                    if(glass>0f && slot==turns*rowCount+top) style.glassText else Paper)
                             }
                         }
                     }
@@ -268,7 +275,7 @@ private fun Desktop(viewModel:HomeViewModel, settings:()->Unit) {
                     scaleX=factor
                     scaleY=factor
                 }
-                    .border(1.5.dp,Color.White.copy(alpha=.88f),RoundedCornerShape(16.dp)))
+                    .border(1.5.dp,style.frame,RoundedCornerShape(16.dp)))
             }
         }
         ClockCapsule(
@@ -339,6 +346,7 @@ private fun Desktop(viewModel:HomeViewModel, settings:()->Unit) {
                     HiddenManager(
                         apps = state.apps.filter { it.packageName in state.hiddenPackages },
                         onShow = viewModel::unhide,
+                        onClose = viewModel::onBack,
                     )
                 }
             }

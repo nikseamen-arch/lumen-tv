@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.lumen.tv.R
+import dev.lumen.tv.ui.theme.LocalLumenStyle
 import dev.lumen.tv.ui.theme.LumenText
 import dev.lumen.tv.ui.theme.Paper
 import dev.lumen.tv.ui.theme.Teal
@@ -48,18 +49,19 @@ fun ClockCapsule(modifier: Modifier = Modifier) {
     }
     val clockDescription = stringResource(R.string.clock_content_description)
     val profileDescription = stringResource(R.string.profile_content_description)
+    val style = LocalLumenStyle.current
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(50))
-            .background(Color.Black.copy(alpha = 0.46f))
-            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
+            .background(style.clockFill)
+            .border(1.dp, style.clockBorder, RoundedCornerShape(50))
             .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
             .semantics { contentDescription = "$clockDescription $time" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         LumenText(
             text = time,
-            color = Paper,
+            color = style.clockText,
             fontSize = 20.sp,
             fontWeight = FontWeight.Medium,
         )

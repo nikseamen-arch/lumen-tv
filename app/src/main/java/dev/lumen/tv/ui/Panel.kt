@@ -12,6 +12,9 @@ import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import dev.lumen.tv.ui.theme.LocalLumenStyle
+import dev.lumen.tv.ui.theme.LumenStyles
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.*
 import dev.lumen.tv.R
@@ -20,7 +23,7 @@ import dev.lumen.tv.util.SystemIntents
 
 data class Appearance(val size:Int=75,val labels:Boolean=false,val styled:Boolean=true,val glow:Boolean=true,val transparency:Int=65,
     val compact:Boolean=true,val preview:Int=25,val glossy:Boolean=true,val shine:Int=20,
-    val zoom:Int=10,val smooth:Boolean=true,val speed:Int=1,val lite:Boolean=true) {
+    val zoom:Int=10,val smooth:Boolean=true,val speed:Int=1,val lite:Boolean=true,val theme:String="standard") {
     val vertical get()=if(!smooth) 0 else if(lite) 165 else listOf(235,320,400)[speed]
     val horizontal get()=if(!smooth) 0 else if(lite) 105 else listOf(120,180,240)[speed]
 }
@@ -29,6 +32,8 @@ val LocalLook = staticCompositionLocalOf { Appearance() }
 @Composable
 fun Panel(look:Appearance, change:(Appearance)->Unit, close:()->Unit, hidden:()->Unit, hero:()->Unit,minutes:Int, setMinutes:(Int)->Unit, measure:()->Unit) {
     val context=LocalContext.current
+    val style=LocalLumenStyle.current
+    val themeName=stringResource(style.nameRes)
     var page by remember { mutableStateOf(-1) }
     var selected by remember { mutableStateOf(0) }
     val titles=listOf("Внешний вид","Пользователи и аккаунты","Видео и звук","Пульты и устройства","Приложения","Сеть","Обои и заставка","Универсальный доступ","Система")
@@ -40,13 +45,13 @@ fun Panel(look:Appearance, change:(Appearance)->Unit, close:()->Unit, hidden:()-
     fun system(action:String) = open(Intent(action))
     fun back() { if(page<0) close() else page=-1 }
     Dialog(onDismissRequest={back()}, properties=DialogProperties(usePlatformDefaultWidth=false)) {
-        Row(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xff303766),Color(0xff171629),Color(0xff462550)))),
+        Row(Modifier.fillMaxSize().background(Brush.linearGradient(style.screen)),
             verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.Center) {
             if(page<0) Column(Modifier.fillMaxWidth(.45f),horizontalAlignment=Alignment.CenterHorizontally) {
                 Box(Modifier.size(196.dp).clip(RoundedCornerShape(42.dp)).background(Brush.verticalGradient(listOf(Color(0xffaeb8cc),Color(0xff50576b)))),contentAlignment=Alignment.Center){
                     Image(painterResource(R.drawable.ic_settings),null,Modifier.size(166.dp))
                 }
-                LumenText("Настройки",Modifier.padding(top=22.dp),color=Color.White,fontSize=27.sp)
+                LumenText("Настройки",Modifier.padding(top=22.dp),color=style.screenText,fontSize=27.sp)
             }
             key(page) {
                 val first=remember { FocusRequester() }
@@ -56,6 +61,7 @@ fun Panel(look:Appearance, change:(Appearance)->Unit, close:()->Unit, hidden:()-
                 when(page) {
                     -1 -> titles.forEachIndexed { i,t -> item(t){selected=i;page=i} }
                     0 -> {
+                        item("Тема      $themeName"){change(look.copy(theme=LumenStyles.after(look.theme).id))}
                         item("Облегчённый режим      "+toggle(look.lite)){change(look.copy(lite=!look.lite))}
                         item("Рабочий стол      "+if(look.compact)"Apple TV" else "Стандартный") {
                             change(look.copy(compact=!look.compact))
@@ -117,14 +123,14 @@ fun Panel(look:Appearance, change:(Appearance)->Unit, close:()->Unit, hidden:()-
                     }
                 }
                 Column(Modifier.fillMaxWidth(if(page<0).88f else .62f).verticalScroll(rememberScrollState()).padding(vertical=12.dp)) {
-                    if(page>=0) LumenText(titles[page],Modifier.align(Alignment.CenterHorizontally).padding(bottom=24.dp),color=Color.White,fontSize=26.sp)
+                    if(page>=0) LumenText(titles[page],Modifier.align(Alignment.CenterHorizontally).padding(bottom=24.dp),color=style.screenText,fontSize=26.sp)
                     entries.forEachIndexed { index,entry ->
                         var focus by remember { mutableStateOf(false) }
-                        val ink=if(focus) Color(0xff171627) else Color.White
+                        val ink=if(focus) style.rowFocusText else style.screenText
                         Row(Modifier.fillMaxWidth().padding(vertical=2.dp).height(43.dp)
                             .then(if(index==(if(page<0)selected else 0)) Modifier.focusRequester(first) else Modifier)
                             .onFocusChanged{focus=it.isFocused}.clip(RoundedCornerShape(11.dp))
-                            .background(if(focus)Color.White else Color.Transparent)
+                            .background(if(focus)style.rowFocus else Color.Transparent)
                             .clickable(onClick=entry.second).padding(horizontal=18.dp),
                             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
                             LumenText(entry.first,color=ink,fontSize=18.sp,maxLines=1)

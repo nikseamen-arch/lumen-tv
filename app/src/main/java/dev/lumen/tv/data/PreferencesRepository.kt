@@ -8,8 +8,10 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
+import java.io.IOException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
 
 data class UserPrefs(
     val dockOrder: List<String> = emptyList(),
@@ -23,9 +25,17 @@ private val Context.lumenStore by preferencesDataStore(name = "lumen")
 class PreferencesRepository(context: Context) {
     private val store = context.applicationContext.lumenStore
 
+    // При ошибке чтения ждём и повторяем: пустые настройки поверх сохранённых не подставляются.
     val flow: Flow<UserPrefs> = store.data
+        .retryWhen { cause, _ ->
+            if (cause is IOException) {
+                delay(1_000)
+                true
+            } else {
+                false
+            }
+        }
         .map { prefs -> prefs.toUserPrefs() }
-        .catch { emit(UserPrefs()) }
 
     suspend fun setDock(order: List<String>, ready: Boolean) {
         store.edit { prefs ->

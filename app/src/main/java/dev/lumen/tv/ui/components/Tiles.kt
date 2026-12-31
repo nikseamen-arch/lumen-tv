@@ -51,7 +51,7 @@ private val TileShape = RoundedCornerShape(16.dp)
 
 @Composable
 fun AppTile(entry:AppEntry,w:Dp,h:Dp,selected:Boolean,marked:Boolean,iconRes:Int?,
-            onClick:()->Unit,onLong:()->Unit) {
+            onClick:()->Unit,onLong:()->Unit,labelColor:Color=Paper) {
     val look=dev.lumen.tv.ui.LocalLook.current
     val focus by animateFloatAsState(if(selected)1f else 0f,tween(look.horizontal),label="focus")
     val caption by animateFloatAsState(if(selected || look.labels)1f else 0f,
@@ -78,7 +78,7 @@ fun AppTile(entry:AppEntry,w:Dp,h:Dp,selected:Boolean,marked:Boolean,iconRes:Int
                     .border(1.dp,Brush.verticalGradient(listOf(Color.White.copy(alpha=amount*1.35f),Color.Transparent)),TileShape))
             }
         }
-        if(!look.lite || selected || look.labels) LumenText(entry.label,Modifier.graphicsLayer { alpha=if(look.lite) 1f else caption }.padding(top=7.dp),color=Paper,
+        if(!look.lite || selected || look.labels) LumenText(entry.label,Modifier.graphicsLayer { alpha=if(look.lite) 1f else caption }.padding(top=7.dp),color=labelColor,
             fontSize=13.sp,maxLines=1)
     }
 }

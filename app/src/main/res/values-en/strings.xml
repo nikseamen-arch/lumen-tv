@@ -34,4 +34,8 @@
     <string name="clock_content_description">Current time</string>
     <string name="profile_content_description">Profile</string>
     <string name="hero_content_description">Banner: %1$s</string>
+    <string name="theme_standard">Standard</string>
+    <string name="theme_graphite">Graphite</string>
+    <string name="theme_smoked">Smoked glass</string>
+    <string name="theme_frost">Light frost</string>
 </resources>
