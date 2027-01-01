@@ -66,7 +66,6 @@ class RemoteTest {
   key(B);idle(200);assertTrue(vm.clock.value);key(D);idle(300);assertFalse(vm.clock.value);atStart("стрелка не сдвинула")
   key(B);idle(200);assertTrue(vm.clock.value);home();assertFalse(vm.clock.value);atStart("домой из часов")
   key(B);idle(200);assertTrue(vm.clock.value);c.pause().stop();assertFalse(vm.clock.value);c.restart().start().resume();idle(200)
-  vm.changeBack(false);println("PREF2 "+app.getSharedPreferences("remote",0).all)
   val again=HomeViewModel(vm.getApplication());assertFalse(again.clockOnBack.value);vm.changeBack(true);assertTrue(HomeViewModel(vm.getApplication()).clockOnBack.value)}
  @Test fun wallpapers(){go();val a=vm.state.value.hero!!;assertNotNull(a.image);assertTrue(vm.state.value.heroes.all{it.image==null})
   vm.stepHero(1);vm.stepHero(1);idle(1500);assertEquals(vm.state.value.heroes[vm.state.value.heroIndex].id,vm.state.value.hero!!.id);assertNotEquals(a.id,vm.state.value.hero!!.id);assertNotNull(vm.state.value.hero!!.image);shot("hero")
