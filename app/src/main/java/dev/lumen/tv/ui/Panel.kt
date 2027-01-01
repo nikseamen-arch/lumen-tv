@@ -163,7 +163,7 @@ fun Panel(look:Appearance, change:(Appearance)->Unit, close:()->Unit, hidden:()-
                         if(denied) item("Разрешения Lumen"){open(SystemIntents.appDetails(context.packageName))}
                     }
                     WATCH_APPS -> watchApps.forEach { pkg ->
-                        item(vm.appLabel(pkg)+"      "+toggle(pkg !in watch.off)){vm.changeWatch(watch.copy(off=if(pkg in watch.off) watch.off-pkg else watch.off+pkg))}
+                        item(vm.appLabel(pkg)+"      "+toggle(pkg !in watch.off)){vm.toggleWatchApp(pkg)}
                     }
                     WATCH_CHECK -> item(if(busy) "Проверяю…" else "Проверить ещё раз"){vm.checkWatchNext()}
                 }
@@ -195,7 +195,11 @@ fun Panel(look:Appearance, change:(Appearance)->Unit, close:()->Unit, hidden:()-
                         else -> null
                     }
                     if(note!=null) Column(Modifier.padding(horizontal=18.dp,vertical=14.dp)) {
-                        if(page==WATCH_CHECK) report?.lines(vm::appLabel)?.forEach { (name,value) ->
+                        val shown=vm.cards.collectAsStateWithLifecycle().value.size
+                        if(page==WATCH_CHECK) report?.lines(vm::appLabel)?.plus(buildList {
+                            if(watch.on) add("Сейчас в ряду" to "$shown")
+                            if(vm.removedCards>0) add("Убрано вами" to "${vm.removedCards}")
+                        })?.forEach { (name,value) ->
                             Row(Modifier.padding(vertical=5.dp)) {
                                 LumenText(name,Modifier.width(270.dp),color=style.screenText.copy(alpha=.7f),fontSize=17.sp,maxLines=1)
                                 LumenText(value,color=style.screenText,fontSize=17.sp,maxLines=2)

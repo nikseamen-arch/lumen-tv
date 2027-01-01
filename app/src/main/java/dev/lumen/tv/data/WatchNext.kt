@@ -5,9 +5,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.Cursor
 import android.media.tv.TvContract.WatchNextPrograms
+import android.net.Uri
 import android.os.CancellationSignal
 import dev.lumen.tv.util.WatchReport
 import dev.lumen.tv.util.WatchRow
+import dev.lumen.tv.util.filmTitle
 
 /** Чтение системного списка «Продолжить просмотр». Без сети и без записи. */
 class WatchNext(private val context: Context) {
@@ -45,7 +47,8 @@ class WatchNext(private val context: Context) {
                     position = it.number(WatchNextPrograms.COLUMN_LAST_PLAYBACK_POSITION_MILLIS),
                     uri = it.text(WatchNextPrograms.COLUMN_INTENT_URI),
                     id = it.number(WatchNextPrograms._ID),
-                    title = it.text(WatchNextPrograms.COLUMN_TITLE).orEmpty().trim().take(120),
+                    title = filmTitle(listOf(it.text(WatchNextPrograms.COLUMN_TITLE), it.text(WatchNextPrograms.COLUMN_EPISODE_TITLE),
+                        it.text(WatchNextPrograms.COLUMN_SHORT_DESCRIPTION)), it.text(WatchNextPrograms.COLUMN_INTENT_URI)?.let(Uri::decode)),
                     episode = it.text(WatchNextPrograms.COLUMN_EPISODE_DISPLAY_NUMBER).orEmpty().trim().take(12),
                     engaged = it.number(WatchNextPrograms.COLUMN_LAST_ENGAGEMENT_TIME_UTC_MILLIS),
                 )
@@ -82,12 +85,18 @@ class WatchNext(private val context: Context) {
     class NoProviderException : Exception()
 
     companion object {
+        /**
+         * VLC начинает показ из своей службы. Если его главный экран закрыт, он включает только звук,
+         * поэтому сначала открываем VLC, а ссылку отдаём, когда он уже на экране.
+         */
+        val OPEN_FIRST = setOf("org.videolan.vlc")
         const val PERMISSION = "android.permission.READ_TV_LISTINGS"
         private const val LIMIT = 100
         private val SHORT = arrayOf(WatchNextPrograms.COLUMN_PACKAGE_NAME, WatchNextPrograms.COLUMN_WATCH_NEXT_TYPE)
         private val FULL = SHORT + arrayOf(WatchNextPrograms.COLUMN_DURATION_MILLIS,
             WatchNextPrograms.COLUMN_LAST_PLAYBACK_POSITION_MILLIS, WatchNextPrograms.COLUMN_INTENT_URI,
             WatchNextPrograms._ID, WatchNextPrograms.COLUMN_TITLE, WatchNextPrograms.COLUMN_EPISODE_DISPLAY_NUMBER,
+            WatchNextPrograms.COLUMN_EPISODE_TITLE, WatchNextPrograms.COLUMN_SHORT_DESCRIPTION,
             WatchNextPrograms.COLUMN_LAST_ENGAGEMENT_TIME_UTC_MILLIS)
     }
 }

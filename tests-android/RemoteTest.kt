@@ -82,11 +82,21 @@ class RemoteTest {
   override fun query(u:android.net.Uri,p:Array<String>?,s:String?,a:Array<String>?,o:String?):android.database.Cursor{
    if(s!=null||o!=null)throw SecurityException("Selection not allowed")
    if(old&&p!!.size>2)throw IllegalArgumentException("Invalid column")
-   val all=listOf("package_name","watch_next_type","duration_millis","last_playback_position_millis","intent_uri","_id","title","episode_display_number","last_engagement_time_utc_millis")
-   return android.database.MatrixCursor(p!!).apply{rows.forEach{r->addRow(p.map{r[all.indexOf(it)]}.toTypedArray())}}}
+   val all=listOf("package_name","watch_next_type","duration_millis","last_playback_position_millis","intent_uri","_id","title","episode_display_number","last_engagement_time_utc_millis","episode_title","short_description")
+   return android.database.MatrixCursor(p!!).apply{rows.forEach{r->addRow(p.map{r.getOrNull(all.indexOf(it))}.toTypedArray())}}}
   override fun getType(u:android.net.Uri)=null;override fun insert(u:android.net.Uri,v:ContentValues?)=null
   override fun delete(u:android.net.Uri,s:String?,a:Array<String>?)=0;override fun update(u:android.net.Uri,v:ContentValues?,s:String?,a:Array<String>?)=0}
  fun row(pkg:String?,type:Int,dur:Long?,pos:Long?,uri:String?,id:Long,title:String?,time:Long,ep:String?=null)=arrayOf<Any?>(pkg,type,dur,pos,uri,id,title,ep,time)
+ /** VLC: сначала само приложение, ссылка — только когда оно закрыло собой Lumen. */
+ @Test fun openInside(){val pm=shadowOf(app.packageManager);val v="org.videolan.vlc"
+  val n=ComponentName(v,"$v.Start");pm.addOrUpdateActivity(ActivityInfo().apply{packageName=v;name=n.className;exported=true;applicationInfo=ApplicationInfo().apply{packageName=v}})
+  pm.addIntentFilterForActivity(n,IntentFilter(Intent.ACTION_MAIN).apply{addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);addCategory(Intent.CATEGORY_DEFAULT)});pm.addIntentFilterForActivity(n,IntentFilter(Intent.ACTION_VIEW).apply{addCategory(Intent.CATEGORY_DEFAULT);addDataScheme("vlclauncher")})
+  shadowOf(app).grantPermissions("android.permission.READ_TV_LISTINGS");go();val tv=Robolectric.buildContentProvider(Tv::class.java).create("android.media.tv").get()
+  tv.rows=listOf(row(v,0,6000000,1500000,"vlclauncher://$v/video?contentId=7",1,null,10));vm.toggleWatch();idle(600);assertEquals("без названия — имя приложения",vm.appLabel(v),vm.cards.value.single().title)
+  fun uri():String?{val i=shadowOf(app).nextStartedActivity?:return null;return i.dataString?:"app"}
+  key(U);key(OK);idle(900);assertEquals("app",uri());assertNull("рано",uri());c.pause();idle(900);assertNull("ещё не закрыт",uri());c.stop();idle(600);assertEquals("vlclauncher://$v/video?contentId=7",uri());assertNull(uri())
+  c.restart().start().resume();idle(300);key(OK);idle(300);assertEquals("app",uri());c.pause().stop();home();idle(900);assertNull("«Домой» отменяет",uri())
+  c.restart().start().resume();idle(300);vm.dropCard(vm.cards.value[0]);idle(200);assertEquals(0,vm.cards.value.size);vm.toggleWatchApp(v);vm.toggleWatchApp(v);idle(500);assertEquals("вернулась",1,vm.cards.value.size)}
  @Test fun watchNext(){val pm=shadowOf(app.packageManager)
   fun screen(pkg:String,name:String,exported:Boolean,f:IntentFilter?){val n=ComponentName(pkg,name);pm.addOrUpdateActivity(ActivityInfo().apply{packageName=pkg;this.name=name;this.exported=exported;applicationInfo=ApplicationInfo().apply{packageName=pkg}});if(f!=null)pm.addIntentFilterForActivity(n,f)}
   screen("app.n2","app.n2.Play",true,IntentFilter(Intent.ACTION_VIEW).apply{addCategory(Intent.CATEGORY_DEFAULT);addDataScheme("player")});val view=IntentFilter(Intent.ACTION_VIEW).apply{addCategory(Intent.CATEGORY_DEFAULT)};screen("app.n3","app.n3.Secret",false,view);screen("app.n3","app.n3.Play",true,view)
@@ -114,7 +124,7 @@ class RemoteTest {
   vm.dropCard(vm.state.value.cardMenu!!);idle(200);assertNull(vm.state.value.cardMenu);assertEquals(3,vm.cards.value.size)
   tv.rows=tv.rows.map{if(it[5]==2L)row("app.n2",0,6000000,5000000,"player://x/1",2,"Северный маяк",60) else it};c.pause().resume();idle(1200);assertEquals("снова смотрели — вернулась","Северный маяк",vm.cards.value[0].title)
   vm.muteApp("app.n3");idle(300);assertEquals(listOf("Северный маяк","Чужая ссылка"),vm.cards.value.map{it.title});home();atStart("после меню")
-  vm.hide("app.n2");idle(400);assertEquals("скрытое приложение",listOf("Чужая ссылка"),vm.cards.value.map{it.title});vm.unhide("app.n2");idle(400)
+  vm.hide("app.n2");idle(400);assertEquals("скрытое с рабочего стола остаётся в ряду",listOf("Северный маяк","Чужая ссылка"),vm.cards.value.map{it.title});vm.unhide("app.n2");idle(400)
   key(U);idle(200);tv.rows=emptyList();vm.loadWatch();idle(400);atStart("карточки исчезли под рукой")
   tv.rows=listOf(row("app.n1",0,6000000,1500000,"x",1,"Последний рейс",10),row("app.n2",0,6000000,4920000,"x",2,"Северный маяк",40,"4"));vm.changeWatch(vm.watchSettings.value.copy(always=true,off=emptySet()));idle(600);home();shot("row_always")
   assertTrue(app.getSharedPreferences("watch",0).getBoolean("on",false))

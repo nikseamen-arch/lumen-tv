@@ -23,6 +23,12 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private var showingCrash = false
     private val wakeKeys = WakeKeys()
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var linkInside: Intent? = null
+    private val openInside = Runnable {
+        linkInside?.let { link -> runCatching { applicationContext.startActivity(link) } }
+        linkInside = null
+    }
     private val viewModel: HomeViewModel by viewModels()
 
     private val pickImage = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -58,6 +64,10 @@ class MainActivity : ComponentActivity() {
                 viewModel.effects.collect { effect ->
                     when (effect) {
                         is HomeEffect.OpenIntent -> open(effect.intent)
+                        is HomeEffect.OpenInside -> {
+                            linkInside = effect.link
+                            open(effect.app)
+                        }
                         HomeEffect.AskWatchNext -> runCatching { askWatchNext.launch(WatchNext.PERMISSION) }
                             .onFailure { viewModel.onWatchPermission() }
                         HomeEffect.PickImage -> runCatching { pickImage.launch(arrayOf("image/*")) }
@@ -75,7 +85,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (!showingCrash && intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) viewModel.onHome()
+        if (!showingCrash && intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) {
+            cancelInside()
+            viewModel.onHome()
+        }
     }
 
     /** Пока видны часы, нажатие только закрывает их. Громкость и питание остаются системе. */
@@ -92,8 +105,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun cancelInside() {
+        linkInside = null
+        handler.removeCallbacks(openInside)
+    }
+
     override fun onStop() {
         super.onStop()
+        // Lumen остановлен — значит, экран приложения уже виден
+        if (linkInside != null) handler.postDelayed(openInside, 400)
         wakeKeys.reset()
         if (!showingCrash) viewModel.clock.value = false
     }
@@ -130,6 +150,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        cancelInside()
         if (!showingCrash) viewModel.onHostResume()
     }
 

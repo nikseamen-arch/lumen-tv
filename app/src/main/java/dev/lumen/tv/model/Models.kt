@@ -78,4 +78,6 @@ sealed interface HomeEffect {
     data class OpenIntent(val intent: Intent) : HomeEffect
     data object PickImage : HomeEffect
     data object AskWatchNext : HomeEffect
+    /** Открыть приложение, а когда оно закроет собой Lumen — ссылку внутри него. */
+    data class OpenInside(val app: Intent, val link: Intent) : HomeEffect
 }

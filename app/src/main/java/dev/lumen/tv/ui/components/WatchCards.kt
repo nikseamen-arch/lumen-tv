@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -39,6 +40,7 @@ import dev.lumen.tv.ui.LocalLook
 import dev.lumen.tv.ui.theme.LocalLumenStyle
 import dev.lumen.tv.ui.theme.LumenText
 import dev.lumen.tv.ui.theme.Paper
+import kotlin.math.pow
 
 val WatchCardHeight = 76.dp
 private val CardShape = RoundedCornerShape(16.dp)
@@ -48,7 +50,8 @@ private val CardShape = RoundedCornerShape(16.dp)
 fun WatchCards(cards: List<WatchCard>, selected: Int, width: Dp, gap: Dp, modifier: Modifier,
                onClick: (Int) -> Unit, onLong: (Int) -> Unit) {
     Column(modifier) {
-        LumenText(stringResource(R.string.watch_title), Modifier.height(27.dp), color = Paper, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        // Длинное название выбранной карточки целиком видно над рядом
+        LumenText(cards.getOrNull(selected)?.title ?: stringResource(R.string.watch_title), Modifier.height(27.dp), color = Paper, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
             cards.forEachIndexed { index, card -> key(card.key) {
                 Card(card, index == selected, Modifier.width(width).height(WatchCardHeight)
@@ -63,7 +66,9 @@ private fun Card(card: WatchCard, selected: Boolean, modifier: Modifier) {
     val look = LocalLook.current
     val style = LocalLumenStyle.current
     val fill = remember(card.accent) {
-        Brush.linearGradient(listOf(lerp(card.accent, Color.Black, .25f), lerp(card.accent, Color.Black, .55f)))
+        // Яркие цвета гасим сильнее, иначе белый текст на них не читается
+        val keep = (.12f / card.accent.luminance().coerceAtLeast(.12f)).pow(.45f)
+        Brush.linearGradient(listOf(lerp(Color.Black, card.accent, .75f * keep), lerp(Color.Black, card.accent, .45f * keep)))
     }
     Box(Modifier.graphicsLayer {
         val scale = if (selected) 1f + look.zoom / 100f else 1f

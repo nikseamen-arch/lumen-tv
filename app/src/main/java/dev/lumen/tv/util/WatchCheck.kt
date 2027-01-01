@@ -58,9 +58,17 @@ data class WatchReport(
     }
 }
 
+private val FILM = Regex("([^/\\\\=&;?#]+)\\.(mkv|mp4|m4v|avi|ts|m2ts|mov|webm|iso|wmv|mpg)", RegexOption.IGNORE_CASE)
+
+/** Название для карточки: первое непустое, иначе имя файла из ссылки. Пусто — на карточке будет имя приложения. */
+fun filmTitle(names: List<String?>, link: String?): String {
+    val name = names.firstOrNull { !it.isNullOrBlank() } ?: link?.let { FILM.findAll(it).lastOrNull()?.value }.orEmpty()
+    return (FILM.matchEntire(name.trim())?.groupValues?.get(1) ?: name).replace('_', ' ').trim().take(120)
+}
+
 /** Что показать в ряду: недосмотренное и следующие серии, свежие первыми. */
 fun watchRow(rows: List<WatchRow>, count: Int, installed: Set<String>, off: Set<String>, gone: Set<String>): List<WatchRow> =
-    rows.filter { (it.unfinished || it.next) && it.title.isNotBlank() && it.pkg in installed && it.pkg !in off && it.key !in gone }
+    rows.filter { (it.unfinished || it.next) && it.pkg in installed && it.pkg !in off && it.key !in gone }
         .distinctBy { it.pkg to it.id }
         .sortedWith(compareByDescending<WatchRow> { it.engaged }.thenBy { it.id })
         .take(count)

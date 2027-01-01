@@ -96,8 +96,10 @@ fun main() {
     fun film(pkg:String,id:Long,time:Long,on:Boolean=true)=WatchRow(pkg,on,6_000_000,1_500_000,"x",id,"T$id","",time)
     val films=listOf(film("a",1,10),film("b",2,30),film("a",3,20),film("c",4,40),film("a",5,50,false),film("a",6,5).copy(title=" "),film("a",7,1).copy(unfinished=false,next=true))
     fun ids(count:Int=4,off:Set<String> = emptySet(),gone:Set<String> = emptySet())=watchRow(films,count,setOf("a","b"),off,gone).map { it.id }
-    check(ids()==listOf(2L,3L,1L,7L) && ids(2)==listOf(2L,3L) && ids(off=setOf("a"))==listOf(2L))
-    check(ids(gone=setOf(films[1].key))==listOf(3L,1L,7L) && films[1].copy(engaged=31).key !in setOf(films[1].key))
+    check(ids()==listOf(2L,3L,1L,6L) && ids(2)==listOf(2L,3L) && ids(off=setOf("a"))==listOf(2L))
+    check(ids(gone=setOf(films[1].key))==listOf(3L,1L,6L,7L) && films[1].copy(engaged=31).key !in setOf(films[1].key))
     check(films[0].minutesLeft==75 && films[0].copy(position=5_999_999).minutesLeft==1 && films[0].copy(position=0).minutesLeft==0)
+    check(filmTitle(listOf("03 серия_Ронин.mkv"),null)=="03 серия Ронин" && filmTitle(listOf(null," ","Фильм. Часть 2"),"x")=="Фильм. Часть 2")
+    check(filmTitle(listOf(null,""),"player://open?path=/storage/usb/Кино/Тихая_гавань.avi&pos=5")=="Тихая гавань" && filmTitle(listOf(null),"player://x/15")=="" && filmTitle(listOf(null),null)=="")
     println("Watch check: passed")
 }

@@ -267,14 +267,27 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private fun publishCards() {
         val settings = watchSettings.value
         watchApps.value = (watchRows.map { it.pkg } + settings.off).distinct().filter { pkg -> rawApps.any { it.packageName == pkg } }
-        val shown = rawApps.filter { it.packageName !in userPrefs.hidden }.associateBy { it.packageName }
+        // У ряда свой список приложений: скрытое с рабочего стола здесь не прячется
+        val shown = rawApps.associateBy { it.packageName }
         cards.value = if (!settings.on) emptyList() else
             watchRow(watchRows, settings.count, shown.keys, settings.off, gone).map { row ->
                 val app = shown.getValue(row.pkg)
-                WatchCard(row.key, row.pkg, app.label, row.title, note(row, app.label), row.progress, app.icon ?: app.banner, app.accent)
+                WatchCard(row.key, row.pkg, app.label, row.title.ifEmpty { app.label }, note(row, app.label), row.progress, app.icon ?: app.banner, app.accent)
             }
         _state.update { now -> if (now.cardMenu != null && cards.value.none { it.key == now.cardMenu.key }) now.copy(cardMenu = null) else now }
     }
+
+    /** Включённое заново приложение возвращает и убранные карточки. */
+    fun toggleWatchApp(packageName: String) {
+        val now = watchSettings.value
+        if (packageName in now.off) {
+            gone = gone.filterNot { it.startsWith("$packageName|") }.toSet()
+            watchStore.edit().putStringSet("gone",gone).apply()
+            changeWatch(now.copy(off = now.off - packageName))
+        } else changeWatch(now.copy(off = now.off + packageName))
+    }
+
+    val removedCards: Int get() = gone.size
 
     private fun note(row: WatchRow, app: String): String {
         val episode = when {
@@ -295,8 +308,13 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openCard(card: WatchCard) {
         _state.update { it.copy(cardMenu = null) }
-        val intent = watchRows.firstOrNull { it.key == card.key }?.let(watchNext::intent) ?: apps.launchIntent(card.packageName)
-        if (intent == null) fail(text(R.string.launch_failed)) else _effects.tryEmit(HomeEffect.OpenIntent(intent))
+        val link = watchRows.firstOrNull { it.key == card.key }?.let(watchNext::intent)
+        val app = apps.launchIntent(card.packageName)
+        val effect = when {
+            link != null && app != null && card.packageName in WatchNext.OPEN_FIRST -> HomeEffect.OpenInside(app, link)
+            else -> (link ?: app)?.let { HomeEffect.OpenIntent(it) }
+        }
+        if (effect == null) fail(text(R.string.launch_failed)) else _effects.tryEmit(effect)
     }
 
     fun openCardMenu(card: WatchCard) {
