@@ -56,3 +56,43 @@ jobs:
           name: lumen-tv
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+
+  # Новая версия в main выходит в Releases сама. Уже выпущенная версия не заменяется.
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # Начало отпечатка из PROJECT.md
+      CERT_SHA256: "digest: 02156c5b"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: lumen-tv
+          path: dist
+      - name: Выпуск
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^ *versionName = "\([0-9.]*\)".*/\1/p' app/build.gradle.kts)
+          test -n "$version" || { echo "::error::Не найден versionName"; exit 1; }
+          apk="dist/Lumen-$version.apk"
+          mv dist/*.apk "$apk"
+          signer=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
+          certs=$("$signer" verify --print-certs "$apk")
+          grep -qi "$CERT_SHA256" <<< "$certs" || { echo "::error::APK подписан не тем ключом, выпуск не создан"; exit 1; }
+          # Описание берётся из раздела этой версии в CHANGELOG.md
+          awk -v v="$version" '/^## /{on=($2==v)} on&&!/^## /' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md || { echo "::error::В CHANGELOG.md нет раздела $version"; exit 1; }
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "::notice::Версия $version уже выпущена, её APK не изменён. Для нового выпуска увеличьте versionCode и versionName."
+            exit 0
+          fi
+          if [ "$GITHUB_EVENT_NAME" != push ] || [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::notice::Проверка прошла. Версия $version выйдет при отправке в main."
+            exit 0
+          fi
+          gh release create "v$version" "$apk" --title "Lumen $version" --notes-file notes.md --target "$GITHUB_SHA"
