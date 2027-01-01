@@ -86,4 +86,12 @@ fun main() {
     }
     check(ClockRules.place(3,100f,100f,99f,10f).first==.5f)
     println("Clock place: 123 passed")
+    val a=WatchRow("a",true,100,25,true); val b=WatchRow("b",false,-1,-1,false)
+    check(a.progress==.25f && b.progress==null && a.copy(position=101).progress==null && a.copy(position=0).progress==null)
+    val report=WatchReport(true,listOf(a,a,b))
+    check(report.useful && report.apps==listOf("a","b") && !WatchReport(true,listOf(b)).useful)
+    val lines=report.lines { it.uppercase() }.toMap()
+    check(lines["Приложения"]=="2: A, B" && lines["Не досмотрено"]=="2" && lines["Сообщают время"]=="1 из 2" && lines["Можно открыть сразу"]=="2 из 3")
+    check(WatchReport(false,problem="X").lines { it }.size==2 && WatchReport(true).lines { it }.size==2)
+    println("Watch check: passed")
 }

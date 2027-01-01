@@ -12,6 +12,7 @@ import androidx.activity.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import dev.lumen.tv.data.WatchNext
 import dev.lumen.tv.model.HomeEffect
 import dev.lumen.tv.ui.HomeScreen
 import dev.lumen.tv.ui.HomeViewModel
@@ -35,6 +36,10 @@ class MainActivity : ComponentActivity() {
         viewModel.setCustomHero(uri.toString())
     }
 
+    private val askWatchNext = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        viewModel.checkWatchNext(ask = false)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         CrashScreen.install(this)
         super.onCreate(savedInstanceState)
@@ -53,6 +58,8 @@ class MainActivity : ComponentActivity() {
                 viewModel.effects.collect { effect ->
                     when (effect) {
                         is HomeEffect.OpenIntent -> open(effect.intent)
+                        HomeEffect.AskWatchNext -> runCatching { askWatchNext.launch(WatchNext.PERMISSION) }
+                            .onFailure { viewModel.checkWatchNext(ask = false) }
                         HomeEffect.PickImage -> runCatching { pickImage.launch(arrayOf("image/*")) }
                             .onFailure { viewModel.fail(getString(R.string.action_failed)) }
                     }

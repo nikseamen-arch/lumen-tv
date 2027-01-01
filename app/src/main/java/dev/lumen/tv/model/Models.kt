@@ -55,4 +55,5 @@ data class HomeUiState(
 sealed interface HomeEffect {
     data class OpenIntent(val intent: Intent) : HomeEffect
     data object PickImage : HomeEffect
+    data object AskWatchNext : HomeEffect
 }

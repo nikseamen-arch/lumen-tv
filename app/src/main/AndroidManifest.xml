@@ -4,6 +4,10 @@
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
+    <!-- «Продолжить просмотр»: Android спрашивает только при проверке доступа -->
+    <uses-permission android:name="android.permission.READ_TV_LISTINGS" />
+    <uses-permission android:name="com.android.providers.tv.permission.READ_EPG_DATA" />
+
     <uses-feature
         android:name="android.software.leanback"
         android:required="true" />

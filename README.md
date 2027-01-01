@@ -32,7 +32,7 @@
 
 В Bash с установленным Kotlin из каталога проекта выполните
 
-    kotlinc *Check.kt app/src/main/java/dev/lumen/tv/util/{Grid,Artwork,Brand,DockOrder,Clock}.kt -include-runtime -d checks.jar
+    kotlinc *Check.kt app/src/main/java/dev/lumen/tv/util/{Grid,Artwork,Brand,DockOrder,Clock,WatchCheck}.kt -include-runtime -d checks.jar
     java -cp checks.jar RemoteCheckKt
     java -cp checks.jar DockOrderCheckKt
 

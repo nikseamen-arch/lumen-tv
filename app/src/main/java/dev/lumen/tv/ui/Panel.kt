@@ -21,6 +21,8 @@ import dev.lumen.tv.R
 import dev.lumen.tv.ui.theme.LumenText
 import dev.lumen.tv.ui.components.focusFrame
 import dev.lumen.tv.util.SystemIntents
+import dev.lumen.tv.util.WatchReport
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -36,14 +38,28 @@ data class Appearance(val size:Int=75,val labels:Boolean=false,val styled:Boolea
 }
 val LocalLook = staticCompositionLocalOf { Appearance() }
 
+private const val WATCH=9
+
+/** Страница «Продолжить просмотр»: пока только проверка доступа. */
+class WatchPage(val report:WatchReport?,val busy:Boolean,val lines:List<Pair<String,String>>,val note:String,val start:()->Unit)
+
 @Composable
-fun Panel(look:Appearance, change:(Appearance)->Unit, close:()->Unit, hidden:()->Unit, hero:()->Unit,minutes:Int, setMinutes:(Int)->Unit, measure:()->Unit,clockOnBack:Boolean,setBack:(Boolean)->Unit) {
+fun WatchCheckLines(viewModel:HomeViewModel):WatchPage {
+    val report=viewModel.watchReport.collectAsStateWithLifecycle().value
+    val busy=viewModel.watchBusy.collectAsStateWithLifecycle().value
+    return WatchPage(report,busy,report?.lines(viewModel::appLabel).orEmpty(),
+        report?.verdict() ?: "Lumen узнает, какие приложения сообщают о недосмотренном. Android спросит разрешение. Названия фильмов не читаются, наружу ничего не отправляется.",
+        {viewModel.checkWatchNext()})
+}
+
+@Composable
+fun Panel(look:Appearance, change:(Appearance)->Unit, close:()->Unit, hidden:()->Unit, hero:()->Unit,minutes:Int, setMinutes:(Int)->Unit, measure:()->Unit,clockOnBack:Boolean,setBack:(Boolean)->Unit,watch:@Composable ()->WatchPage) {
     val context=LocalContext.current
     val style=LocalLumenStyle.current
     val themeName=stringResource(style.nameRes)
     var page by remember { mutableStateOf(-1) }
     var selected by remember { mutableStateOf(0) }
-    val titles=listOf("Внешний вид","Пользователи и аккаунты","Видео и звук","Пульты и устройства","Приложения","Сеть","Обои и заставка","Универсальный доступ","Система")
+    val titles=listOf("Внешний вид","Пользователи и аккаунты","Видео и звук","Пульты и устройства","Приложения","Сеть","Обои и заставка","Универсальный доступ","Система","Продолжить просмотр")
     fun open(intent:Intent) {
         try { context.startActivity(intent) } catch (_:Exception) {
             runCatching { context.startActivity(SystemIntents.settings()) }
@@ -54,7 +70,7 @@ fun Panel(look:Appearance, change:(Appearance)->Unit, close:()->Unit, hidden:()-
     val memory by produceState<Long?>(null,page,measured) {
         if(page==8) value=withContext(Dispatchers.IO) { android.os.Debug.getPss()/1024 }
     }
-    fun back() { if(page<0) close() else page=-1 }
+    fun back() { if(page<0) close() else page=if(page==WATCH) 4 else -1 }
     Dialog(onDismissRequest={back()}, properties=DialogProperties(usePlatformDefaultWidth=false)) {
         Row(Modifier.fillMaxSize().background(Brush.linearGradient(style.screen)),
             verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.Center) {
@@ -69,8 +85,9 @@ fun Panel(look:Appearance, change:(Appearance)->Unit, close:()->Unit, hidden:()-
                 val entries=mutableListOf<Pair<String,()->Unit>>()
                 fun item(label:String, action:()->Unit){entries.add(label to action)}
                 fun toggle(b:Boolean)=if(b) "Вкл." else "Выкл."
+                val check=if(page==WATCH) watch() else null
                 when(page) {
-                    -1 -> titles.forEachIndexed { i,t -> item(t){selected=i;page=i} }
+                    -1 -> titles.dropLast(1).forEachIndexed { i,t -> item(t){selected=i;page=i} }
                     0 -> {
                         item("Тема      $themeName"){change(look.copy(theme=LumenStyles.after(look.theme).id))}
                         item("Облегчённый режим      "+toggle(look.lite)){change(look.copy(lite=!look.lite))}
@@ -108,6 +125,7 @@ fun Panel(look:Appearance, change:(Appearance)->Unit, close:()->Unit, hidden:()-
                         item("«Назад» в начале экрана      "+if(clockOnBack)"Часы" else "Ничего"){setBack(!clockOnBack)} }
                     4 -> {
                         item("Скрытые приложения"){close();hidden()}
+                        item("Продолжить просмотр"){page=WATCH}
                         item("Все приложения"){system(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS)}
                         item("Домашний экран"){system(Settings.ACTION_HOME_SETTINGS)}
                     }
@@ -140,6 +158,10 @@ fun Panel(look:Appearance, change:(Appearance)->Unit, close:()->Unit, hidden:()-
                         item("Дата и время"){system(Settings.ACTION_DATE_SETTINGS)}
                         item("Настройки Android TV"){open(SystemIntents.settings())}
                     }
+                    WATCH -> if(check!=null) {
+                        item(if(check.busy) "Проверяю…" else if(check.report==null) "Проверить доступ" else "Проверить ещё раз",check.start)
+                        if(check.report?.allowed==false) item("Разрешения Lumen"){open(SystemIntents.appDetails(context.packageName))}
+                    }
                 }
                 Column(Modifier.fillMaxWidth(if(page<0).88f else .62f).verticalScroll(rememberScrollState()).padding(vertical=12.dp)) {
                     if(page>=0) LumenText(titles[page],Modifier.align(Alignment.CenterHorizontally).padding(bottom=24.dp),color=style.screenText,fontSize=26.sp)
@@ -161,6 +183,15 @@ fun Panel(look:Appearance, change:(Appearance)->Unit, close:()->Unit, hidden:()-
                             LumenText(entry.first,color=ink,fontSize=18.sp,maxLines=1)
                             LumenText("›",color=ink,fontSize=22.sp)
                         }
+                    }
+                    if(check!=null) Column(Modifier.padding(horizontal=18.dp,vertical=14.dp)) {
+                        check.lines.forEach { (name,value) ->
+                            Row(Modifier.padding(vertical=5.dp)) {
+                                LumenText(name,Modifier.width(270.dp),color=style.screenText.copy(alpha=.7f),fontSize=17.sp,maxLines=1)
+                                LumenText(value,color=style.screenText,fontSize=17.sp,maxLines=2)
+                            }
+                        }
+                        LumenText(check.note,Modifier.padding(top=12.dp),color=style.screenText.copy(alpha=.75f),fontSize=15.sp,maxLines=4)
                     }
                 }
                 LaunchedEffect(Unit){first.requestFocus()}

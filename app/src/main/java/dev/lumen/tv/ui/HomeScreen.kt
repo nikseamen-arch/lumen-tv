@@ -101,7 +101,7 @@ fun HomeScreen(viewModel: HomeViewModel, measure:()->Unit) {
             .putBoolean("compact",value.compact).putInt("preview",value.preview).putBoolean("glossy",value.glossy)
             .putInt("shine",value.shine).putInt("zoom",value.zoom).putBoolean("smooth",value.smooth).putInt("speed",value.speed).putBoolean("lite",value.lite).putString("theme",value.theme).putInt("frame",value.frame).apply()
     }, {panel=false}, viewModel::openHidden, viewModel::expandHero,viewModel.interval.collectAsStateWithLifecycle().value,viewModel::changeInterval,measure,
-        viewModel.clockOnBack.collectAsStateWithLifecycle().value,viewModel::changeBack)
+        viewModel.clockOnBack.collectAsStateWithLifecycle().value,viewModel::changeBack) { WatchCheckLines(viewModel) }
     androidx.compose.runtime.CompositionLocalProvider(LocalLook provides look) {
         Desktop(viewModel,home) { panel=true }
     }

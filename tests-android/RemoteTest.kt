@@ -66,7 +66,7 @@ class RemoteTest {
   key(B);idle(200);assertTrue(vm.clock.value);key(D);idle(300);assertFalse(vm.clock.value);atStart("стрелка не сдвинула")
   key(B);idle(200);assertTrue(vm.clock.value);home();assertFalse(vm.clock.value);atStart("домой из часов")
   key(B);idle(200);assertTrue(vm.clock.value);c.pause().stop();assertFalse(vm.clock.value);c.restart().start().resume();idle(200)
-  val again=HomeViewModel(vm.getApplication());assertFalse(again.clockOnBack.value);vm.changeBack(true);assertTrue(HomeViewModel(vm.getApplication()).clockOnBack.value)}
+  vm.changeBack(false);val again=HomeViewModel(vm.getApplication());assertFalse(again.clockOnBack.value);vm.changeBack(true);assertTrue(HomeViewModel(vm.getApplication()).clockOnBack.value)}
  @Test fun wallpapers(){go();val a=vm.state.value.hero!!;assertNotNull(a.image);assertTrue(vm.state.value.heroes.all{it.image==null})
   vm.stepHero(1);vm.stepHero(1);idle(1500);assertEquals(vm.state.value.heroes[vm.state.value.heroIndex].id,vm.state.value.hero!!.id);assertNotEquals(a.id,vm.state.value.hero!!.id);assertNotNull(vm.state.value.hero!!.image);shot("hero")
   vm.setCustomHero("content://nowhere/x");idle(800);assertEquals(4,vm.state.value.heroes.size)}
@@ -75,4 +75,23 @@ class RemoteTest {
  @Test fun frameThin(){go();key(R);idle(900);shot("frame_thin")}
  @Test fun clockStops(){go();val v=ClockView(app);v.measure(View.MeasureSpec.makeMeasureSpec(1920,1073741824),View.MeasureSpec.makeMeasureSpec(1080,1073741824));v.layout(0,0,1920,1080);v.start();v.start();shot("dream",v);v.stop();v.stop();v.start();v.stop()
   val d=Robolectric.buildService(ClockDream::class.java).create().get();assertNotNull(d)}
+ /** Поддельный системный список: как настоящий, отклоняет условие и сортировку. */
+ class Tv:android.content.ContentProvider(){
+  var rows=listOf<Array<Any?>>();var old=false
+  override fun onCreate()=true
+  override fun query(u:android.net.Uri,p:Array<String>?,s:String?,a:Array<String>?,o:String?):android.database.Cursor{
+   if(s!=null||o!=null)throw SecurityException("Selection not allowed")
+   if(old&&p!!.size>2)throw IllegalArgumentException("Invalid column")
+   val all=listOf("package_name","watch_next_type","duration_millis","last_playback_position_millis","intent_uri")
+   return android.database.MatrixCursor(p!!).apply{rows.forEach{r->addRow(p.map{r[all.indexOf(it)]}.toTypedArray())}}}
+  override fun getType(u:android.net.Uri)=null;override fun insert(u:android.net.Uri,v:ContentValues?)=null
+  override fun delete(u:android.net.Uri,s:String?,a:Array<String>?)=0;override fun update(u:android.net.Uri,v:ContentValues?,s:String?,a:Array<String>?)=0}
+ @Test fun watchNext(){go();val tv=Robolectric.buildContentProvider(Tv::class.java).create("android.media.tv").get()
+  // Без разрешения сначала вопрос, а не чтение
+  vm.checkWatchNext();idle(300);assertNull(vm.watchReport.value);shadowOf(app).grantPermissions("android.permission.READ_TV_LISTINGS")
+  vm.checkWatchNext();idle(600);assertEquals(0,vm.watchReport.value!!.rows.size);assertFalse(vm.watchReport.value!!.useful)
+  tv.rows=listOf(arrayOf("app.n1",0,6000000,1500000,"intent:x"),arrayOf("app.n2",1,null,null,null),arrayOf(app.packageName,0,5,1,"x"),arrayOf(null,0,5,1,"x"))
+  vm.checkWatchNext();idle(600);val r=vm.watchReport.value!!;assertTrue(r.allowed);assertEquals(listOf("app.n1","app.n2"),r.apps);assertTrue(r.useful)
+  key(D);repeat(5){key(R)};idle(300);key(OK);idle(600);val w=dialogs()[0].window!!.decorView;tap(w,600f,270f);shot("apps",w);tap(w,600f,275f);shot("watch",w);home()
+  tv.old=true;vm.checkWatchNext();idle(600);assertEquals(2,vm.watchReport.value!!.rows.size);assertNull(vm.watchReport.value!!.problem)}
 }

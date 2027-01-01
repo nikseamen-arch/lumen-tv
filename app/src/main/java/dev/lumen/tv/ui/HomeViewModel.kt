@@ -9,6 +9,10 @@ import dev.lumen.tv.data.AppRepository
 import dev.lumen.tv.data.HeroRepository
 import dev.lumen.tv.data.PreferencesRepository
 import dev.lumen.tv.data.UserPrefs
+import dev.lumen.tv.data.WatchNext
+import dev.lumen.tv.util.WatchReport
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeoutOrNull
 import dev.lumen.tv.model.AppEntry
 import dev.lumen.tv.model.HeroSlide
 import dev.lumen.tv.model.HomeEffect
@@ -58,6 +62,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /** «Назад» в начале рабочего стола открывает часы. Хранится отдельно от оформления. */
     val clockOnBack = MutableStateFlow(remote.getString("back","none")=="clock")
     val clock = MutableStateFlow(false)
+
+    private val watchNext = WatchNext(app)
+    val watchReport = MutableStateFlow<WatchReport?>(null)
+    val watchBusy = MutableStateFlow(false)
     /** Растёт с каждым нажатием «Домой»: экран возвращается к началу. */
     val home = MutableStateFlow(0)
 
@@ -160,6 +168,29 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
         home.value++
     }
+
+    /** «Проверить доступ»: сначала разрешение, затем одно чтение. */
+    fun checkWatchNext(ask: Boolean = true) {
+        if (watchBusy.value) return
+        if (ask && !watchNext.allowed) {
+            _effects.tryEmit(HomeEffect.AskWatchNext)
+            return
+        }
+        watchBusy.value = true
+        viewModelScope.launch {
+            val signal = android.os.CancellationSignal()
+            val reading = viewModelScope.async(Dispatchers.IO) { watchNext.check(signal) }
+            watchReport.value = withTimeoutOrNull(8_000) { reading.await() } ?: run {
+                // Отмена может ждать ответа прошивки, поэтому не на главном потоке
+                launch(Dispatchers.IO) { runCatching { signal.cancel() } }
+                WatchReport(watchNext.allowed, problem = "Нет ответа 8 секунд")
+            }
+            watchBusy.value = false
+        }
+    }
+
+    fun appLabel(packageName: String): String =
+        rawApps.firstOrNull { it.packageName == packageName }?.label ?: packageName
 
     fun changeBack(showClock: Boolean) {
         clockOnBack.value = showClock

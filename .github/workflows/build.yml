@@ -33,7 +33,7 @@ jobs:
 
       - name: Local checks
         run: |
-          kotlinc *Check.kt app/src/main/java/dev/lumen/tv/util/{Grid,Artwork,Brand,DockOrder,Clock}.kt -include-runtime -d checks.jar
+          kotlinc *Check.kt app/src/main/java/dev/lumen/tv/util/{Grid,Artwork,Brand,DockOrder,Clock,WatchCheck}.kt -include-runtime -d checks.jar
           java -cp checks.jar RemoteCheckKt
           java -cp checks.jar DockOrderCheckKt
 
@@ -77,7 +77,7 @@ jobs:
       - name: Выпуск
         run: |
           set -euo pipefail
-          version=$(sed -n 's/^ *versionName = "\([0-9.]*\)".*/\1/p' app/build.gradle.kts)
+          version=$(sed -n 's/^ *versionName = "\([0-9A-Za-z.-]*\)".*/\1/p' app/build.gradle.kts)
           test -n "$version" || { echo "::error::Не найден versionName"; exit 1; }
           apk="dist/Lumen-$version.apk"
           mv dist/*.apk "$apk"
@@ -101,4 +101,5 @@ jobs:
             git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" ci-output
             exit 0
           fi
+          case "$version" in *test*) echo "::error::Тестовую версию $version не выпускаем"; exit 1;; esac
           gh release create "v$version" "$apk" --title "Lumen $version" --notes-file notes.md --target "$GITHUB_SHA"
