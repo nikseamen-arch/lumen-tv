@@ -39,4 +39,13 @@
     <string name="theme_smoked">Smoked glass</string>
     <string name="theme_frost">Light frost</string>
     <string name="dream_name">Lumen: clock</string>
+    <string name="watch_title">Continue watching</string>
+    <string name="watch_hint">↑  Continue watching · %1$d</string>
+    <string name="watch_episode">Episode %1$s</string>
+    <string name="watch_next">next episode</string>
+    <string name="watch_left">%1$d min left</string>
+    <string name="watch_left_hours">%1$d h %2$d min left</string>
+    <string name="watch_resume">Resume</string>
+    <string name="watch_drop">Remove from row</string>
+    <string name="watch_mute">Don\'t show “%1$s”</string>
 </resources>

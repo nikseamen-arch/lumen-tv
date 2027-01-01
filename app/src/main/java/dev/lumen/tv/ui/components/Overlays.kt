@@ -44,6 +44,8 @@ import dev.lumen.tv.ui.theme.LocalLumenStyle
 import dev.lumen.tv.ui.theme.LumenText
 import dev.lumen.tv.ui.theme.Paper
 
+class MenuItem(val sign: String, val label: String, val danger: Boolean = false, val run: () -> Unit)
+
 @Composable
 fun AppMenu(
     app: AppEntry,
@@ -51,13 +53,19 @@ fun AppMenu(
     onHide: () -> Unit,
     onInfo: () -> Unit,
     onUninstall: () -> Unit,
-) {
+) = ActionMenu(app.label, app.packageName, listOf(
+    MenuItem("↔", stringResource(R.string.menu_move), run = onMove),
+    MenuItem("−", stringResource(R.string.menu_hide), run = onHide),
+    MenuItem("ⓘ", stringResource(R.string.menu_info), run = onInfo),
+    MenuItem("×", stringResource(R.string.menu_uninstall), danger = true, run = onUninstall),
+))
+
+@Composable
+fun ActionMenu(title: String, key: String, items: List<MenuItem>) {
     val focus=remember { FocusRequester() }
-    val confirm=remember(app.packageName){ConfirmKey()}
-    var selected by remember(app.packageName){mutableIntStateOf(0)}
+    val confirm=remember(key){ConfirmKey()}
+    var selected by remember(key){mutableIntStateOf(0)}
     val style=LocalLumenStyle.current
-    val labels=listOf(R.string.menu_move,R.string.menu_hide,R.string.menu_info,R.string.menu_uninstall)
-    val actions=listOf(onMove,onHide,onInfo,onUninstall)
     Scrim {
         Column(Modifier.width(326.dp).clip(RoundedCornerShape(24.dp))
             .background(Brush.verticalGradient(style.menu))
@@ -66,34 +74,34 @@ fun AppMenu(
                 val k=e.nativeKeyEvent
                 when(e.key) {
                     Key.DirectionUp,Key.DirectionDown -> {
-                        if(down) selected=(selected+if(e.key==Key.DirectionDown)1 else -1).coerceIn(0,3)
+                        if(down) selected=(selected+if(e.key==Key.DirectionDown)1 else -1).coerceIn(0,items.lastIndex)
                         true
                     }
                     Key.DirectionCenter,Key.Enter,Key.NumPadEnter,Key.ButtonA -> {
-                        if(confirm.accept(down,k.repeatCount,k.downTime,k.isCanceled)) actions[selected]()
+                        if(confirm.accept(down,k.repeatCount,k.downTime,k.isCanceled)) items[selected].run()
                         true
                     }
                     else -> false
                 }
             }.focusable().padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-            LumenText(app.label,Modifier.padding(start=12.dp,top=6.dp,bottom=12.dp),color=style.screenText,fontSize=21.sp,maxLines=1)
-            labels.forEachIndexed { index,id ->
+            LumenText(title,Modifier.padding(start=12.dp,top=6.dp,bottom=12.dp),color=style.screenText,fontSize=21.sp,maxLines=1)
+            items.forEachIndexed { index,item ->
                 val focused=selected==index
                 // Красный «Удалить» читается и на тёмной, и на светлой подсветке.
-                val color=when {index==3 -> Color(0xffd63a47)
+                val color=when {item.danger -> Color(0xffd63a47)
                     focused -> style.rowFocusText
                     else -> style.screenText }
                 Row(Modifier.fillMaxWidth().height(45.dp).clip(RoundedCornerShape(12.dp))
                     .background(if(focused) style.rowFocus else style.menuRow)
-                    .pointerInput(app.packageName,index){detectTapGestures { actions[index]() }}
+                    .pointerInput(key,index){detectTapGestures { item.run() }}
                     .padding(horizontal=14.dp),verticalAlignment=Alignment.CenterVertically) {
-                    LumenText(listOf("↔","−","ⓘ","×")[index],Modifier.width(32.dp),color=color,fontSize=21.sp)
-                    LumenText(stringResource(id),color=color,fontSize=17.sp)
+                    LumenText(item.sign,Modifier.width(32.dp),color=color,fontSize=21.sp)
+                    LumenText(item.label,color=color,fontSize=17.sp,maxLines=1)
                 }
             }
         }
     }
-    LaunchedEffect(app.packageName){focus.requestFocus()}
+    LaunchedEffect(key){focus.requestFocus()}
 }
 
 @Composable

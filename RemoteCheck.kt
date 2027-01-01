@@ -86,12 +86,18 @@ fun main() {
     }
     check(ClockRules.place(3,100f,100f,99f,10f).first==.5f)
     println("Clock place: 123 passed")
-    val a=WatchRow("a",true,100,25,true); val b=WatchRow("b",false,-1,-1,false)
+    val a=WatchRow("a",true,100,25,"x"); val b=WatchRow("b",false,-1,-1,null)
     check(a.progress==.25f && b.progress==null && a.copy(position=101).progress==null && a.copy(position=0).progress==null)
     val report=WatchReport(true,listOf(a,a,b))
     check(report.useful && report.apps==listOf("a","b") && !WatchReport(true,listOf(b)).useful)
     val lines=report.lines { it.uppercase() }.toMap()
     check(lines["Приложения"]=="2: A, B" && lines["Не досмотрено"]=="2" && lines["Сообщают время"]=="1 из 2" && lines["Можно открыть сразу"]=="2 из 3")
     check(WatchReport(false,problem="X").lines { it }.size==2 && WatchReport(true).lines { it }.size==2)
+    fun film(pkg:String,id:Long,time:Long,on:Boolean=true)=WatchRow(pkg,on,6_000_000,1_500_000,"x",id,"T$id","",time)
+    val films=listOf(film("a",1,10),film("b",2,30),film("a",3,20),film("c",4,40),film("a",5,50,false),film("a",6,5).copy(title=" "),film("a",7,1).copy(unfinished=false,next=true))
+    fun ids(count:Int=4,off:Set<String> = emptySet(),gone:Set<String> = emptySet())=watchRow(films,count,setOf("a","b"),off,gone).map { it.id }
+    check(ids()==listOf(2L,3L,1L,7L) && ids(2)==listOf(2L,3L) && ids(off=setOf("a"))==listOf(2L))
+    check(ids(gone=setOf(films[1].key))==listOf(3L,1L,7L) && films[1].copy(engaged=31).key !in setOf(films[1].key))
+    check(films[0].minutesLeft==75 && films[0].copy(position=5_999_999).minutesLeft==1 && films[0].copy(position=0).minutesLeft==0)
     println("Watch check: passed")
 }

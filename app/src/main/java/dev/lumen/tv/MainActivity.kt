@@ -37,7 +37,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private val askWatchNext = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        viewModel.checkWatchNext(ask = false)
+        viewModel.onWatchPermission()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,7 +59,7 @@ class MainActivity : ComponentActivity() {
                     when (effect) {
                         is HomeEffect.OpenIntent -> open(effect.intent)
                         HomeEffect.AskWatchNext -> runCatching { askWatchNext.launch(WatchNext.PERMISSION) }
-                            .onFailure { viewModel.checkWatchNext(ask = false) }
+                            .onFailure { viewModel.onWatchPermission() }
                         HomeEffect.PickImage -> runCatching { pickImage.launch(arrayOf("image/*")) }
                             .onFailure { viewModel.fail(getString(R.string.action_failed)) }
                     }

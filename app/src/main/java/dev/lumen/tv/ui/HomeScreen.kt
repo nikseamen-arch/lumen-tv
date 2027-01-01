@@ -73,6 +73,11 @@ import dev.lumen.tv.ui.components.AppTile
 import dev.lumen.tv.ui.components.ClockCapsule
 import dev.lumen.tv.ui.components.ClockView
 import dev.lumen.tv.ui.components.focusFrame
+import dev.lumen.tv.ui.components.ActionMenu
+import dev.lumen.tv.ui.components.MenuItem
+import dev.lumen.tv.ui.components.WatchCardHeight
+import dev.lumen.tv.ui.components.WatchCards
+import dev.lumen.tv.ui.components.WatchHint
 import dev.lumen.tv.ui.components.HeroFullscreen
 import dev.lumen.tv.ui.components.HeroPane
 import dev.lumen.tv.ui.components.HiddenManager
@@ -101,7 +106,7 @@ fun HomeScreen(viewModel: HomeViewModel, measure:()->Unit) {
             .putBoolean("compact",value.compact).putInt("preview",value.preview).putBoolean("glossy",value.glossy)
             .putInt("shine",value.shine).putInt("zoom",value.zoom).putBoolean("smooth",value.smooth).putInt("speed",value.speed).putBoolean("lite",value.lite).putString("theme",value.theme).putInt("frame",value.frame).apply()
     }, {panel=false}, viewModel::openHidden, viewModel::expandHero,viewModel.interval.collectAsStateWithLifecycle().value,viewModel::changeInterval,measure,
-        viewModel.clockOnBack.collectAsStateWithLifecycle().value,viewModel::changeBack) { WatchCheckLines(viewModel) }
+        viewModel.clockOnBack.collectAsStateWithLifecycle().value,viewModel::changeBack,viewModel)
     androidx.compose.runtime.CompositionLocalProvider(LocalLook provides look) {
         Desktop(viewModel,home) { panel=true }
     }
@@ -131,7 +136,12 @@ private fun Desktop(viewModel:HomeViewModel, home:Int, settings:()->Unit) {
     // Новое значение ставит сетку сразу на место, без прокрутки через весь список
     var jump by remember { mutableStateOf(0) }
     var homeSeen by remember { mutableStateOf(home) }
+    // Ряд «Продолжить просмотр»: -1 — выбраны приложения
+    val cards by viewModel.cards.collectAsStateWithLifecycle()
+    val watch by viewModel.watchSettings.collectAsStateWithLifecycle()
+    var cardAt by remember { mutableStateOf(-1) }
     fun start(instant:Boolean) {
+        cardAt=-1
         selected=null
         prior=0
         turns=0
@@ -142,6 +152,8 @@ private fun Desktop(viewModel:HomeViewModel, home:Int, settings:()->Unit) {
         start(true)
     }
     val moving = state.reorderPackage
+    val card = if(cardAt>=0 && moving==null) cards.getOrNull(cardAt.coerceAtMost(cards.lastIndex)) else null
+    val cardIndex = if(card==null) -1 else cards.indexOf(card)
     val current = cells.indexOfFirst { it.packageName == (moving ?: selected) }
         .takeIf { it >= 0 } ?: prior.coerceIn(0,cells.lastIndex)
     val rowCount=(cells.size+5)/6
@@ -151,7 +163,7 @@ private fun Desktop(viewModel:HomeViewModel, home:Int, settings:()->Unit) {
     val motion = key(rowCount,jump) { animateFloatAsState((turns*rowCount+top).toFloat(),
         tween(look.vertical),label="vertical navigation") }
     val active=cells[current]
-    val overlay=state.heroExpanded || state.showHidden || state.menuPackage!=null
+    val overlay=state.heroExpanded || state.showHidden || state.menuPackage!=null || state.cardMenu!=null
     fun select(i:Int) {
         prior=i
         selected=cells[i].packageName
@@ -167,6 +179,11 @@ private fun Desktop(viewModel:HomeViewModel, home:Int, settings:()->Unit) {
             else -> viewModel.openApp(pkg)
         }
     }
+    val target=card?.key ?: active.packageName
+    fun fire(long:Boolean) {
+        if(card==null) activate(active,long) else if(long) viewModel.openCardMenu(card) else viewModel.openCard(card)
+    }
+    LaunchedEffect(cards.isEmpty()) { if(cards.isEmpty()) cardAt=-1 }
     val scope=rememberCoroutineScope()
     var hold by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var pressed by remember { mutableStateOf<String?>(null) }
@@ -182,7 +199,7 @@ private fun Desktop(viewModel:HomeViewModel, home:Int, settings:()->Unit) {
     LaunchedEffect(state.backToken) {
         if(state.backToken==seenBack[0]) return@LaunchedEffect
         seenBack[0]=state.backToken
-        when(backStep(current,viewModel.clockOnBack.value)) {
+        when(backStep(if(cardAt>=0) 1 else current,viewModel.clockOnBack.value)) {
             BackStep.Start -> start(kotlin.math.abs(turns*rowCount+top)>2)
             BackStep.Clock -> viewModel.clock.value=true
             BackStep.Nothing -> Unit
@@ -200,21 +217,21 @@ private fun Desktop(viewModel:HomeViewModel, home:Int, settings:()->Unit) {
                 Key.DirectionCenter,Key.Enter,Key.NumPadEnter,Key.ButtonA -> {
                     if(down && native.repeatCount==0 && pressed==null) {
                         hold?.cancel()
-                        pressed=active.packageName
+                        pressed=target
                         if(moving==null) hold=scope.launch {
                             kotlinx.coroutines.delay(530)
-                            if(pressed==active.packageName) {
+                            if(pressed==target) {
                                 pressed=null
-                                activate(active,true)
+                                fire(true)
                             }
                         }
                     } else if(!down) {
                         hold?.cancel()
-                        val valid=pressed==active.packageName && !native.isCanceled
+                        val valid=pressed==target && !native.isCanceled
                         pressed=null
                         if(valid) {
                             if(moving!=null) viewModel.commitReorder()
-                            else activate(active,native.eventTime-native.downTime>=530)
+                            else fire(native.eventTime-native.downTime>=530)
                         }
                     }
                     true
@@ -229,9 +246,23 @@ private fun Desktop(viewModel:HomeViewModel, home:Int, settings:()->Unit) {
                         if(native.repeatCount>0 && native.eventTime-lastStep[0]<(if(look.lite) maxOf(90,period) else period*2/3))
                             return@onPreviewKeyEvent true
                         lastStep[0]=native.eventTime
-                        if(moving!=null) {
+                        if(card!=null) {
+                            when {
+                                x!=0 -> cardAt=(cardIndex+x).coerceIn(0,cards.lastIndex)
+                                // Удержание останавливается на карточках
+                                native.repeatCount>0 -> Unit
+                                y>0 || rowCount==1 -> cardAt=-1
+                                else -> {
+                                    cardAt=-1
+                                    turns--
+                                    select(Grid.cycle(current,cells.size,-1))
+                                }
+                            }
+                        } else if(moving!=null) {
                             val i=order.indexOfFirst { it.packageName==moving }
                             if(i>=0) viewModel.nudge(Grid.move(i,order.size,x,y)-i)
+                        } else if(y<0 && top==0 && cards.isNotEmpty()) {
+                            cardAt=(current%6)*cards.size/6
                         } else if(y!=0) {
                             if(rowCount>1) {
                                 if(y>0 && top==rowCount-1) turns++
@@ -293,17 +324,17 @@ private fun Desktop(viewModel:HomeViewModel, home:Int, settings:()->Unit) {
                             val entry=cells.getOrNull(i)
                             if(entry!=null) key(entry.packageName) {
                                 val action=QuickAction.entries.find { it.key==entry.packageName }
-                                AppTile(entry,w,h,i==current && slot==turns*rowCount+top,
+                                AppTile(entry,w,h,card==null && i==current && slot==turns*rowCount+top,
                                     moving==entry.packageName,action?.icon(),
-                                    { select(i); if(moving!=null) viewModel.commitReorder() else activate(entry,false) },
-                                    { select(i); if(moving==null) activate(entry,true) },
+                                    { cardAt=-1; select(i); if(moving!=null) viewModel.commitReorder() else activate(entry,false) },
+                                    { cardAt=-1; select(i); if(moving==null) activate(entry,true) },
                                     if(glass>0f && slot==turns*rowCount+top) style.glassText else Paper)
                             }
                         }
                     }
                 }
             }
-            if(moving==null) {
+            if(moving==null && card==null) {
                 val factor=1f+look.zoom/100f
                 Box(Modifier.width(w).height(h).graphicsLayer {
                     translationX=side.toPx()+(w+gap).toPx()*column
@@ -313,6 +344,13 @@ private fun Desktop(viewModel:HomeViewModel, home:Int, settings:()->Unit) {
                 }
                     .focusFrame(look.frame,style.frame))
             }
+        }
+        if(cards.isNotEmpty() && moving==null) {
+            if(watch.always || card!=null) WatchCards(cards,cardIndex,(maxWidth-side*2-gap*3)/4,gap,
+                Modifier.padding(start=side,top=heroHeight-22.dp-WatchCardHeight-27.dp),
+                { cardAt=it; viewModel.openCard(cards[it]) },{ cardAt=it; viewModel.openCardMenu(cards[it]) })
+            // Подсказка видна там, где «Вверх» действительно откроет ряд
+            else if(top==0) WatchHint(cards.size,Modifier.align(Alignment.TopCenter).padding(top=heroHeight-40.dp)) { cardAt=0 }
         }
         ClockCapsule(
             modifier = Modifier
@@ -345,7 +383,7 @@ private fun Desktop(viewModel:HomeViewModel, home:Int, settings:()->Unit) {
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }
-        if (state.heroExpanded || state.menuPackage != null || state.showHidden) {
+        if (overlay) {
             androidx.compose.ui.window.Dialog(
                 onDismissRequest = viewModel::onBack,
                 properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
@@ -359,6 +397,13 @@ private fun Desktop(viewModel:HomeViewModel, home:Int, settings:()->Unit) {
                         onClear = viewModel::clearCustomHero,
                         onClose = viewModel::onBack,
                     )
+                }
+                state.cardMenu?.let { chosen ->
+                    ActionMenu(chosen.title,chosen.key,listOf(
+                        MenuItem("▸",stringResource(R.string.watch_resume)) { viewModel.openCard(chosen) },
+                        MenuItem("−",stringResource(R.string.watch_drop)) { viewModel.dropCard(chosen) },
+                        MenuItem("×",stringResource(R.string.watch_mute,chosen.app)) { viewModel.muteApp(chosen.packageName) },
+                    ))
                 }
                 state.menuPackage?.let { pkg ->
                     state.apps.find { it.packageName == pkg }?.let { app ->

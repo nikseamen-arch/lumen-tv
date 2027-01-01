@@ -11,6 +11,8 @@ import dev.lumen.tv.data.PreferencesRepository
 import dev.lumen.tv.data.UserPrefs
 import dev.lumen.tv.data.WatchNext
 import dev.lumen.tv.util.WatchReport
+import dev.lumen.tv.util.WatchRow
+import dev.lumen.tv.util.watchRow
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
 import dev.lumen.tv.model.AppEntry
@@ -18,6 +20,8 @@ import dev.lumen.tv.model.HeroSlide
 import dev.lumen.tv.model.HomeEffect
 import dev.lumen.tv.model.HomeUiState
 import dev.lumen.tv.model.QuickAction
+import dev.lumen.tv.model.WatchCard
+import dev.lumen.tv.model.WatchSettings
 import dev.lumen.tv.util.DockOrder
 import dev.lumen.tv.util.SystemIntents
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +70,22 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val watchNext = WatchNext(app)
     val watchReport = MutableStateFlow<WatchReport?>(null)
     val watchBusy = MutableStateFlow(false)
+
+    private val watchStore = app.getSharedPreferences("watch",0)
+    val watchSettings = MutableStateFlow(WatchSettings(
+        on = watchStore.getBoolean("on",false),
+        always = watchStore.getBoolean("always",false),
+        count = watchStore.getInt("count",4).coerceIn(2,4),
+        off = watchStore.getStringSet("off",null).orEmpty().toSet(),
+    ))
+    val cards = MutableStateFlow<List<WatchCard>>(emptyList())
+    /** Приложения, которые сами сообщают о просмотре. */
+    val watchApps = MutableStateFlow<List<String>>(emptyList())
+    private var gone = watchStore.getStringSet("gone",null).orEmpty().toSet()
+    private var watchRows:List<WatchRow> = emptyList()
+    private var watchJob:kotlinx.coroutines.Job?=null
+    private var turnOnAfterAsk=false
+    val watchDenied = MutableStateFlow(false)
     /** Растёт с каждым нажатием «Домой»: экран возвращается к началу. */
     val home = MutableStateFlow(0)
 
@@ -134,11 +154,14 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun onHostResume() {
         if(refreshJob?.isActive!=true && android.os.SystemClock.elapsedRealtime()-lastLoad>60000L) refreshApps()
         _state.update { it.copy(focusToken = it.focusToken + 1) }
+        if(watchSettings.value.on) loadWatch(twice = true)
     }
 
     fun onBack() {
         val current = _state.value
         when {
+            current.cardMenu != null ->
+                _state.update { it.copy(cardMenu = null, focusToken = it.focusToken + 1) }
             current.menuPackage != null ->
                 _state.update { it.copy(menuPackage = null, focusToken = it.focusToken + 1) }
             current.showHidden ->
@@ -161,6 +184,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 dockOrder = if (it.reorderPackage != null && snapshot != null) snapshot else it.dockOrder,
                 reorderPackage = null,
                 menuPackage = null,
+                cardMenu = null,
                 showHidden = false,
                 heroExpanded = false,
                 focusToken = it.focusToken + 1,
@@ -187,6 +211,107 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             }
             watchBusy.value = false
         }
+    }
+
+    fun onWatchPermission() {
+        watchDenied.value = !watchNext.allowed
+        if (turnOnAfterAsk && watchNext.allowed) changeWatch(watchSettings.value.copy(on = true))
+        if (!turnOnAfterAsk) checkWatchNext(ask = false)
+        turnOnAfterAsk = false
+    }
+
+    fun toggleWatch() {
+        val now = watchSettings.value
+        if (!now.on && !watchNext.allowed) {
+            turnOnAfterAsk = true
+            _effects.tryEmit(HomeEffect.AskWatchNext)
+        } else changeWatch(now.copy(on = !now.on))
+    }
+
+    fun changeWatch(value: WatchSettings) {
+        watchSettings.value = value
+        watchStore.edit().putBoolean("on",value.on).putBoolean("always",value.always)
+            .putInt("count",value.count).putStringSet("off",value.off).apply()
+        publishCards()
+        loadWatch()
+    }
+
+    /**
+     * Читает список заново. Плеер может записать место уже после возврата на рабочий стол,
+     * поэтому при возврате читаем дважды. Без фоновых таймеров.
+     */
+    fun loadWatch(twice: Boolean = false) {
+        if (!watchNext.allowed) {
+            watchRows = emptyList()
+            publishCards()
+            return
+        }
+        watchJob?.cancel()
+        watchJob = viewModelScope.launch {
+            for (pause in if (twice) listOf(700L, 4_000L) else listOf(0L)) {
+                kotlinx.coroutines.delay(pause)
+                val report = withContext(Dispatchers.IO) { watchNext.check(android.os.CancellationSignal()) }
+                // При сбое остаются прежние карточки
+                if (report.problem != null) continue
+                watchRows = report.rows
+                val fresh = gone intersect watchRows.map { it.key }.toSet()
+                if (fresh != gone) {
+                    gone = fresh
+                    watchStore.edit().putStringSet("gone",gone).apply()
+                }
+                publishCards()
+            }
+        }
+    }
+
+    private fun publishCards() {
+        val settings = watchSettings.value
+        watchApps.value = (watchRows.map { it.pkg } + settings.off).distinct().filter { pkg -> rawApps.any { it.packageName == pkg } }
+        val shown = rawApps.filter { it.packageName !in userPrefs.hidden }.associateBy { it.packageName }
+        cards.value = if (!settings.on) emptyList() else
+            watchRow(watchRows, settings.count, shown.keys, settings.off, gone).map { row ->
+                val app = shown.getValue(row.pkg)
+                WatchCard(row.key, row.pkg, app.label, row.title, note(row, app.label), row.progress, app.icon ?: app.banner, app.accent)
+            }
+        _state.update { now -> if (now.cardMenu != null && cards.value.none { it.key == now.cardMenu.key }) now.copy(cardMenu = null) else now }
+    }
+
+    private fun note(row: WatchRow, app: String): String {
+        val episode = when {
+            row.episode.isEmpty() -> ""
+            row.episode.all { it.isDigit() } -> getApplication<Application>().getString(R.string.watch_episode, row.episode)
+            else -> row.episode
+        }
+        val left = row.minutesLeft
+        val time = when {
+            row.next -> text(R.string.watch_next)
+            left >= 60 -> getApplication<Application>().getString(R.string.watch_left_hours, left / 60, left % 60)
+            left > 0 -> getApplication<Application>().getString(R.string.watch_left, left)
+            else -> ""
+        }
+        return listOf(episode, time).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { app }
+            .replaceFirstChar { it.uppercase() }
+    }
+
+    fun openCard(card: WatchCard) {
+        _state.update { it.copy(cardMenu = null) }
+        val intent = watchRows.firstOrNull { it.key == card.key }?.let(watchNext::intent) ?: apps.launchIntent(card.packageName)
+        if (intent == null) fail(text(R.string.launch_failed)) else _effects.tryEmit(HomeEffect.OpenIntent(intent))
+    }
+
+    fun openCardMenu(card: WatchCard) {
+        _state.update { it.copy(cardMenu = card, focusToken = it.focusToken + 1) }
+    }
+
+    /** Убирает карточку только из Lumen: в самом приложении ничего не меняется. */
+    fun dropCard(card: WatchCard) {
+        gone = gone + card.key
+        watchStore.edit().putStringSet("gone",gone).apply()
+        publishCards()
+    }
+
+    fun muteApp(packageName: String) {
+        changeWatch(watchSettings.value.let { it.copy(off = it.off + packageName) })
     }
 
     fun appLabel(packageName: String): String =
@@ -354,6 +479,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         if (_state.value.reorderPackage == null) reorderSnapshot = null
+        publishCards()
     }
 
     fun changeInterval(minutes:Int) {

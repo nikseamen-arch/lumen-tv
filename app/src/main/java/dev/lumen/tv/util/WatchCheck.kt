@@ -1,7 +1,27 @@
 package dev.lumen.tv.util
 
-/** Одна запись «Продолжить просмотр». Названия и ссылки сюда не попадают. */
-data class WatchRow(val pkg: String, val unfinished: Boolean, val duration: Long, val position: Long, val link: Boolean) {
+/** Одна запись «Продолжить просмотр». Живёт только в памяти: в журнал и файлы названия и ссылки не пишутся. */
+data class WatchRow(
+    val pkg: String,
+    val unfinished: Boolean,
+    val duration: Long,
+    val position: Long,
+    val uri: String?,
+    val id: Long = 0,
+    val title: String = "",
+    val episode: String = "",
+    val engaged: Long = 0,
+    /** Следующая серия: прежняя досмотрена. */
+    val next: Boolean = false,
+) {
+    val link: Boolean get() = !uri.isNullOrBlank()
+
+    /** Убранная карточка вернётся, если этот фильм снова смотрели. */
+    val key: String get() = "$pkg|$id|$engaged"
+
+    /** Сколько минут осталось, с округлением вверх. 0 — неизвестно. */
+    val minutesLeft: Int get() = if (progress == null) 0 else ((duration - position + 59_999) / 60_000).toInt().coerceAtLeast(1)
+
     /** Доля просмотренного или null, если приложение не сообщило время. */
     val progress: Float? get() = if (duration > 0 && position in 1..duration) position.toFloat() / duration else null
 }
@@ -37,3 +57,10 @@ data class WatchReport(
         else -> "Записей нет. Посмотрите что-нибудь пару минут в двух-трёх приложениях, выйдите и проверьте снова."
     }
 }
+
+/** Что показать в ряду: недосмотренное и следующие серии, свежие первыми. */
+fun watchRow(rows: List<WatchRow>, count: Int, installed: Set<String>, off: Set<String>, gone: Set<String>): List<WatchRow> =
+    rows.filter { (it.unfinished || it.next) && it.title.isNotBlank() && it.pkg in installed && it.pkg !in off && it.key !in gone }
+        .distinctBy { it.pkg to it.id }
+        .sortedWith(compareByDescending<WatchRow> { it.engaged }.thenBy { it.id })
+        .take(count)

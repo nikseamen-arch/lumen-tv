@@ -39,4 +39,13 @@
     <string name="theme_smoked">Дымчатое стекло</string>
     <string name="theme_frost">Светлый иней</string>
     <string name="dream_name">Lumen: часы</string>
+    <string name="watch_title">Продолжить просмотр</string>
+    <string name="watch_hint">↑  Продолжить просмотр · %1$d</string>
+    <string name="watch_episode">Серия %1$s</string>
+    <string name="watch_next">следующая серия</string>
+    <string name="watch_left">ещё %1$d мин</string>
+    <string name="watch_left_hours">ещё %1$d ч %2$d мин</string>
+    <string name="watch_resume">Продолжить</string>
+    <string name="watch_drop">Убрать из ряда</string>
+    <string name="watch_mute">Не показывать «%1$s»</string>
 </resources>

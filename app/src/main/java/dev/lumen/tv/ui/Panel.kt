@@ -40,26 +40,17 @@ val LocalLook = staticCompositionLocalOf { Appearance() }
 
 private const val WATCH=9
 
-/** Страница «Продолжить просмотр»: пока только проверка доступа. */
-class WatchPage(val report:WatchReport?,val busy:Boolean,val lines:List<Pair<String,String>>,val note:String,val start:()->Unit)
+private const val WATCH_APPS=10
+private const val WATCH_CHECK=11
 
 @Composable
-fun WatchCheckLines(viewModel:HomeViewModel):WatchPage {
-    val report=viewModel.watchReport.collectAsStateWithLifecycle().value
-    val busy=viewModel.watchBusy.collectAsStateWithLifecycle().value
-    return WatchPage(report,busy,report?.lines(viewModel::appLabel).orEmpty(),
-        report?.verdict() ?: "Lumen узнает, какие приложения сообщают о недосмотренном. Android спросит разрешение. Названия фильмов не читаются, наружу ничего не отправляется.",
-        {viewModel.checkWatchNext()})
-}
-
-@Composable
-fun Panel(look:Appearance, change:(Appearance)->Unit, close:()->Unit, hidden:()->Unit, hero:()->Unit,minutes:Int, setMinutes:(Int)->Unit, measure:()->Unit,clockOnBack:Boolean,setBack:(Boolean)->Unit,watch:@Composable ()->WatchPage) {
+fun Panel(look:Appearance, change:(Appearance)->Unit, close:()->Unit, hidden:()->Unit, hero:()->Unit,minutes:Int, setMinutes:(Int)->Unit, measure:()->Unit,clockOnBack:Boolean,setBack:(Boolean)->Unit,vm:HomeViewModel) {
     val context=LocalContext.current
     val style=LocalLumenStyle.current
     val themeName=stringResource(style.nameRes)
     var page by remember { mutableStateOf(-1) }
     var selected by remember { mutableStateOf(0) }
-    val titles=listOf("Внешний вид","Пользователи и аккаунты","Видео и звук","Пульты и устройства","Приложения","Сеть","Обои и заставка","Универсальный доступ","Система","Продолжить просмотр")
+    val titles=listOf("Внешний вид","Пользователи и аккаунты","Видео и звук","Пульты и устройства","Приложения","Сеть","Обои и заставка","Универсальный доступ","Система","Продолжить просмотр","Приложения в ряду","Проверка доступа")
     fun open(intent:Intent) {
         try { context.startActivity(intent) } catch (_:Exception) {
             runCatching { context.startActivity(SystemIntents.settings()) }
@@ -70,7 +61,7 @@ fun Panel(look:Appearance, change:(Appearance)->Unit, close:()->Unit, hidden:()-
     val memory by produceState<Long?>(null,page,measured) {
         if(page==8) value=withContext(Dispatchers.IO) { android.os.Debug.getPss()/1024 }
     }
-    fun back() { if(page<0) close() else page=if(page==WATCH) 4 else -1 }
+    fun back() { if(page<0) close() else page=when(page) { WATCH -> 4; WATCH_APPS,WATCH_CHECK -> WATCH; else -> -1 } }
     Dialog(onDismissRequest={back()}, properties=DialogProperties(usePlatformDefaultWidth=false)) {
         Row(Modifier.fillMaxSize().background(Brush.linearGradient(style.screen)),
             verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.Center) {
@@ -85,9 +76,14 @@ fun Panel(look:Appearance, change:(Appearance)->Unit, close:()->Unit, hidden:()-
                 val entries=mutableListOf<Pair<String,()->Unit>>()
                 fun item(label:String, action:()->Unit){entries.add(label to action)}
                 fun toggle(b:Boolean)=if(b) "Вкл." else "Выкл."
-                val check=if(page==WATCH) watch() else null
+                val watch by vm.watchSettings.collectAsStateWithLifecycle()
+                val watchApps by vm.watchApps.collectAsStateWithLifecycle()
+                val report by vm.watchReport.collectAsStateWithLifecycle()
+                val busy by vm.watchBusy.collectAsStateWithLifecycle()
+                val denied by vm.watchDenied.collectAsStateWithLifecycle()
+                LaunchedEffect(Unit) { if(page==WATCH) vm.loadWatch() }
                 when(page) {
-                    -1 -> titles.dropLast(1).forEachIndexed { i,t -> item(t){selected=i;page=i} }
+                    -1 -> titles.take(WATCH).forEachIndexed { i,t -> item(t){selected=i;page=i} }
                     0 -> {
                         item("Тема      $themeName"){change(look.copy(theme=LumenStyles.after(look.theme).id))}
                         item("Облегчённый режим      "+toggle(look.lite)){change(look.copy(lite=!look.lite))}
@@ -158,10 +154,18 @@ fun Panel(look:Appearance, change:(Appearance)->Unit, close:()->Unit, hidden:()-
                         item("Дата и время"){system(Settings.ACTION_DATE_SETTINGS)}
                         item("Настройки Android TV"){open(SystemIntents.settings())}
                     }
-                    WATCH -> if(check!=null) {
-                        item(if(check.busy) "Проверяю…" else if(check.report==null) "Проверить доступ" else "Проверить ещё раз",check.start)
-                        if(check.report?.allowed==false) item("Разрешения Lumen"){open(SystemIntents.appDetails(context.packageName))}
+                    WATCH -> {
+                        item("Показывать ряд      "+toggle(watch.on)){vm.toggleWatch()}
+                        item("Вид      "+if(watch.always) "Всегда на экране" else "По кнопке «Вверх»"){vm.changeWatch(watch.copy(always=!watch.always))}
+                        item("Сколько карточек      ${watch.count}"){vm.changeWatch(watch.copy(count=if(watch.count>=4)2 else watch.count+1))}
+                        if(watchApps.isNotEmpty()) item("Приложения в ряду      ${watchApps.count { it !in watch.off }} из ${watchApps.size}"){page=WATCH_APPS}
+                        item("Проверить доступ"){page=WATCH_CHECK;vm.checkWatchNext()}
+                        if(denied) item("Разрешения Lumen"){open(SystemIntents.appDetails(context.packageName))}
                     }
+                    WATCH_APPS -> watchApps.forEach { pkg ->
+                        item(vm.appLabel(pkg)+"      "+toggle(pkg !in watch.off)){vm.changeWatch(watch.copy(off=if(pkg in watch.off) watch.off-pkg else watch.off+pkg))}
+                    }
+                    WATCH_CHECK -> item(if(busy) "Проверяю…" else "Проверить ещё раз"){vm.checkWatchNext()}
                 }
                 Column(Modifier.fillMaxWidth(if(page<0).88f else .62f).verticalScroll(rememberScrollState()).padding(vertical=12.dp)) {
                     if(page>=0) LumenText(titles[page],Modifier.align(Alignment.CenterHorizontally).padding(bottom=24.dp),color=style.screenText,fontSize=26.sp)
@@ -184,14 +188,20 @@ fun Panel(look:Appearance, change:(Appearance)->Unit, close:()->Unit, hidden:()-
                             LumenText("›",color=ink,fontSize=22.sp)
                         }
                     }
-                    if(check!=null) Column(Modifier.padding(horizontal=18.dp,vertical=14.dp)) {
-                        check.lines.forEach { (name,value) ->
+                    val note=when(page) {
+                        WATCH -> if(denied) "Android не дал разрешение, поэтому ряд не включён. Если вопрос больше не появляется, включите его в разрешениях Lumen."
+                            else "Ряд появляется, когда есть недосмотренное в приложениях, которые сами сообщают о просмотре. Постеров нет: Lumen не выходит в интернет."
+                        WATCH_CHECK -> report?.verdict()
+                        else -> null
+                    }
+                    if(note!=null) Column(Modifier.padding(horizontal=18.dp,vertical=14.dp)) {
+                        if(page==WATCH_CHECK) report?.lines(vm::appLabel)?.forEach { (name,value) ->
                             Row(Modifier.padding(vertical=5.dp)) {
                                 LumenText(name,Modifier.width(270.dp),color=style.screenText.copy(alpha=.7f),fontSize=17.sp,maxLines=1)
                                 LumenText(value,color=style.screenText,fontSize=17.sp,maxLines=2)
                             }
                         }
-                        LumenText(check.note,Modifier.padding(top=12.dp),color=style.screenText.copy(alpha=.75f),fontSize=15.sp,maxLines=4)
+                        LumenText(note,Modifier.padding(top=12.dp),color=style.screenText.copy(alpha=.75f),fontSize=15.sp,maxLines=4)
                     }
                 }
                 LaunchedEffect(Unit){first.requestFocus()}

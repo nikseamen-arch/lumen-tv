@@ -33,6 +33,26 @@ data class HeroSlide(
     val image: ImageBitmap? = null,
 )
 
+/** Карточка «Продолжить просмотр». */
+data class WatchCard(
+    val key: String,
+    val packageName: String,
+    val app: String,
+    val title: String,
+    val note: String,
+    val progress: Float?,
+    val icon: ImageBitmap?,
+    val accent: Color,
+)
+
+data class WatchSettings(
+    val on: Boolean = false,
+    /** true — ряд всегда на экране, false — за подсказкой, по кнопке «Вверх». */
+    val always: Boolean = false,
+    val count: Int = 4,
+    val off: Set<String> = emptySet(),
+)
+
 data class HomeUiState(
     val loading: Boolean = true,
     val apps: List<AppEntry> = emptyList(),
@@ -45,6 +65,8 @@ data class HomeUiState(
     val menuPackage: String? = null,
     val reorderPackage: String? = null,
     val showHidden: Boolean = false,
+    /** Карточка, для которой открыто меню. */
+    val cardMenu: WatchCard? = null,
     val message: String? = null,
     val focusToken: Int = 0,
     /** Растёт при «Назад» на рабочем столе. */
