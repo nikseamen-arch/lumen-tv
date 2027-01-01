@@ -64,4 +64,26 @@ fun main() {
     for(y in 48..143) for(x in 48..143) padded[y*n+x]=0xff001122.toInt()
     check(normalize(padded,n)==Artwork(48,48,96,96,-1))
     println("Artwork: 6 passed")
+    check(backStep(4,true)==BackStep.Start && backStep(6,false)==BackStep.Start)
+    check(backStep(0,true)==BackStep.Clock && backStep(0,false)==BackStep.Nothing)
+    val wake=WakeKeys()
+    check(wake.take(23,true,0,false)==WakeKeys.Result.Pass)
+    check(wake.take(4,false,0,true)==WakeKeys.Result.Eat)   // остаток «Назад», открывшего часы
+    check(wake.take(4,true,3,true)==WakeKeys.Result.Eat)
+    check(wake.take(23,true,0,true)==WakeKeys.Result.Close)
+    check(wake.take(23,true,1,false)==WakeKeys.Result.Eat)
+    check(wake.take(23,false,0,false)==WakeKeys.Result.Eat)
+    check(wake.take(23,true,0,false)==WakeKeys.Result.Pass)
+    wake.take(4,true,0,true)
+    check(wake.take(4,true,0,false)==WakeKeys.Result.Pass)  // отпускание потерялось, новое нажатие живое
+    println("Back and clock keys: passed")
+    check(ClockRules.untilStep(0)==30000L && ClockRules.untilStep(29999)==1L && ClockRules.untilStep(-1)==1L)
+    for((w,h) in listOf(1280f to 720f,1920f to 1080f,3840f to 2160f)) for(i in 0..40) {
+        val tw=w*.34f; val th=h*.18f
+        val (x,y)=ClockRules.place(i,w,h,tw,th)
+        check(x>=w*.05f-1 && x+tw<=w*.95f+1 && y>=h*.05f-1 && y+th<=h*.95f+1)
+        if(i==0) check(kotlin.math.abs(x-(w-tw)/2)<1 && kotlin.math.abs(y-(h-th)/2)<1)
+    }
+    check(ClockRules.place(3,100f,100f,99f,10f).first==.5f)
+    println("Clock place: 123 passed")
 }

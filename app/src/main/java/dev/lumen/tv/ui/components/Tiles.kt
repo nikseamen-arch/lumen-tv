@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -34,6 +35,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -48,6 +54,21 @@ import dev.lumen.tv.ui.theme.Paper
 import dev.lumen.tv.ui.theme.Teal
 
 private val TileShape = RoundedCornerShape(16.dp)
+
+/** Рамка выбранной плитки: тонкая, средняя или толстая. У двух последних есть контур другой яркости, чтобы она читалась на любом фоне. */
+fun Modifier.focusFrame(level:Int,color:Color):Modifier {
+    if(level<=0) return border(1.5.dp,color,TileShape)
+    val line=if(level==1) 2.5.dp else 3.5.dp
+    val contour=if(color.luminance()>.35f) Color.Black.copy(alpha=.72f) else Color.White.copy(alpha=.85f)
+    return drawBehind {
+        val w=line.toPx()
+        val inset=Offset(w/2,w/2)
+        val box=Size(size.width-w,size.height-w)
+        val round=CornerRadius(16.dp.toPx()-w/2)
+        drawRoundRect(contour,inset,box,round,Stroke(w+2.dp.toPx()))
+        drawRoundRect(color,inset,box,round,Stroke(w))
+    }
+}
 
 @Composable
 fun AppTile(entry:AppEntry,w:Dp,h:Dp,selected:Boolean,marked:Boolean,iconRes:Int?,

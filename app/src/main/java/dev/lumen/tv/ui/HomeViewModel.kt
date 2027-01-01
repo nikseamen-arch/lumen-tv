@@ -17,6 +17,7 @@ import dev.lumen.tv.model.QuickAction
 import dev.lumen.tv.util.DockOrder
 import dev.lumen.tv.util.SystemIntents
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -53,6 +54,19 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private var savedIndex = wall.getInt("index",0)
     private var unregister: (() -> Unit)? = null
 
+    private val remote = app.getSharedPreferences("remote",0)
+    /** «Назад» в начале рабочего стола открывает часы. Хранится отдельно от оформления. */
+    val clockOnBack = MutableStateFlow(remote.getString("back","none")=="clock")
+    val clock = MutableStateFlow(false)
+    /** Растёт с каждым нажатием «Домой»: экран возвращается к началу. */
+    val home = MutableStateFlow(0)
+
+    // Картинки читаются по одной. Отменённая очередь не занимает память
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val heroIo = Dispatchers.IO.limitedParallelism(1)
+    private var heroJob:kotlinx.coroutines.Job?=null
+    private var expandPicked=false
+
     private var refreshJob:kotlinx.coroutines.Job?=null
     private var lastLoad=0L
     init {
@@ -64,19 +78,17 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 userPrefs = snapshot
                 prefsLoaded = true
                 if (slides.isEmpty() || customChanged) {
-                    slides = withContext(Dispatchers.IO) { heroes.load(snapshot.customHero) }
+                    slides = withContext(Dispatchers.IO) { heroes.list(snapshot.customHero) }
                     savedIndex = savedIndex.coerceIn(0,slides.lastIndex.coerceAtLeast(0))
-                    _state.update { it.copy(heroIndex=savedIndex) }
+                    showHero(savedIndex)
                     if(since<=0 || since>System.currentTimeMillis()) armHeroClock()
                 }
                 publish(bumpFocus = false)
                 if (openedCustom && slides.lastOrNull()?.custom == true) {
-                    _state.update {
-                        it.copy(
-                            heroIndex = slides.lastIndex.coerceAtLeast(0),
-                            heroExpanded = true,
-                        )
-                    }
+                    showHero(slides.lastIndex)
+                    // После «Домой» выбранное фото ставится, но просмотр не открывается
+                    if (expandPicked) _state.update { it.copy(heroExpanded = true) }
+                    expandPicked = false
                     armHeroClock()
                 }
             }
@@ -86,9 +98,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             while (isActive) {
                 val current = _state.value
                 val elapsed=Wallpaper.elapsed(System.currentTimeMillis(),since,interval.value)
-                if (elapsed>0 && slides.size>1 && !current.heroExpanded) {
+                if (elapsed>0 && slides.size>1 && !current.heroExpanded && !clock.value) {
                     val idx=((current.heroIndex+elapsed)%slides.size).toInt()
-                    _state.update { it.copy(heroIndex=idx) }
+                    showHero(idx)
                     since+=elapsed*interval.value*60000L
                     persistWall()
                 }
@@ -126,8 +138,32 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             current.reorderPackage != null -> cancelReorder()
             current.heroExpanded ->
                 _state.update { it.copy(heroExpanded = false, focusToken = it.focusToken + 1) }
-            else -> _state.update { it.copy(pendingFocusKey = QuickAction.Settings.key) }
+            else -> _state.update { it.copy(backToken = it.backToken + 1) }
         }
+    }
+
+    /** «Домой»: закрыть всё открытое, отменить перестановку и вернуться к первой плитке. */
+    fun onHome() {
+        val snapshot = reorderSnapshot
+        reorderSnapshot = null
+        expandPicked = false
+        clock.value = false
+        _state.update {
+            it.copy(
+                dockOrder = if (it.reorderPackage != null && snapshot != null) snapshot else it.dockOrder,
+                reorderPackage = null,
+                menuPackage = null,
+                showHidden = false,
+                heroExpanded = false,
+                focusToken = it.focusToken + 1,
+            )
+        }
+        home.value++
+    }
+
+    fun changeBack(showClock: Boolean) {
+        clockOnBack.value = showClock
+        remote.edit().putString("back",if(showClock)"clock" else "none").apply()
     }
 
     fun expandHero() {
@@ -137,8 +173,21 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun stepHero(delta: Int) {
         if (slides.isEmpty()) return
-        _state.update { it.copy(heroIndex = Math.floorMod(it.heroIndex + delta, slides.size)) }
+        showHero(Math.floorMod(_state.value.heroIndex + delta, slides.size))
         armHeroClock()
+    }
+
+    /** Новые обои появляются, когда уже загружены. Прежние живут до конца перехода. */
+    private fun showHero(index: Int) {
+        val slide = slides.getOrNull(index) ?: return
+        _state.update { it.copy(heroIndex = index) }
+        heroJob?.cancel()
+        val shown = _state.value.hero
+        if (shown?.image != null && shown.copy(image = null) == slide) return
+        heroJob = viewModelScope.launch {
+            val image = withContext(heroIo) { heroes.image(slide) }
+            _state.update { it.copy(hero = slide.copy(image = image)) }
+        }
     }
 
     fun openApp(packageName: String) {
@@ -201,8 +250,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun hide(packageName: String) {
         viewModelScope.launch { prefs.setVisibility(packageName, hidden = true) }
-        _state.update { it.copy(menuPackage = null, hiddenPackages = it.hiddenPackages + packageName,
-            pendingFocusKey = null) }
+        _state.update { it.copy(menuPackage = null, hiddenPackages = it.hiddenPackages + packageName) }
     }
 
     fun unhide(packageName: String) {
@@ -220,6 +268,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun pickImage() {
+        expandPicked = true
         _effects.tryEmit(HomeEffect.PickImage)
     }
 
@@ -238,10 +287,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             kotlinx.coroutines.delay(2600)
             _state.update { if (it.message == text) it.copy(message = null) else it }
         }
-    }
-
-    fun consumePendingFocus() {
-        _state.update { it.copy(pendingFocusKey = null) }
     }
 
     override fun onCleared() {
@@ -277,6 +322,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 hasCustomHero = userPrefs.customHero != null,
             )
         }
+        if (_state.value.reorderPackage == null) reorderSnapshot = null
     }
 
     fun changeInterval(minutes:Int) {

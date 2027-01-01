@@ -41,17 +41,15 @@ import androidx.compose.ui.text.font.FontWeight
 
 @Composable
 fun HeroPane(
-    heroes: List<HeroSlide>,
-    index: Int,
+    hero: HeroSlide?,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier) {
         Crossfade(
-            targetState = index,
+            targetState = hero,
             animationSpec = tween(durationMillis = 900),
             label = "hero-fade",
-        ) { page ->
-            val slide = heroes.getOrNull(page)
+        ) { slide ->
             Box(Modifier.fillMaxSize()) {
                 if (slide?.image != null) {
                     Image(
@@ -102,8 +100,7 @@ fun HeroPane(
 
 @Composable
 fun HeroFullscreen(
-    heroes: List<HeroSlide>,
-    index: Int,
+    hero: HeroSlide?,
     custom: Boolean,
     onStep: (Int) -> Unit,
     onPick: () -> Unit,
@@ -117,11 +114,10 @@ fun HeroFullscreen(
             .background(Color.Black),
     ) {
         Crossfade(
-            targetState = index,
+            targetState = hero,
             animationSpec = tween(700),
             label = "hero-full",
-        ) { page ->
-            val slide = heroes.getOrNull(page)
+        ) { slide ->
             Box(Modifier.fillMaxSize()) {
                 if (slide?.image != null) {
                     Image(
@@ -184,7 +180,7 @@ fun HeroFullscreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             HeroButton(stringResource(R.string.hero_pick), onPick)
-            if (custom && heroes.getOrNull(index)?.custom == true) {
+            if (custom && hero?.custom == true) {
                 HeroButton(stringResource(R.string.hero_clear), onClear)
             }
             HeroButton(stringResource(R.string.hero_close), onClose)

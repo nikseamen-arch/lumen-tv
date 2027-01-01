@@ -1,7 +1,9 @@
 package dev.lumen.tv
 
 import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -14,10 +16,12 @@ import dev.lumen.tv.model.HomeEffect
 import dev.lumen.tv.ui.HomeScreen
 import dev.lumen.tv.ui.HomeViewModel
 import dev.lumen.tv.ui.theme.LumenTheme
+import dev.lumen.tv.util.WakeKeys
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private var showingCrash = false
+    private val wakeKeys = WakeKeys()
     private val viewModel: HomeViewModel by viewModels()
 
     private val pickImage = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -60,6 +64,31 @@ class MainActivity : ComponentActivity() {
                 HomeScreen(viewModel, ::measureFrames)
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (!showingCrash && intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) viewModel.onHome()
+    }
+
+    /** Пока видны часы, нажатие только закрывает их. Громкость и питание остаются системе. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (showingCrash || event.keyCode in SYSTEM_KEYS) return super.dispatchKeyEvent(event)
+        val down = event.action == KeyEvent.ACTION_DOWN
+        return when (wakeKeys.take(event.keyCode, down, event.repeatCount, viewModel.clock.value)) {
+            WakeKeys.Result.Pass -> super.dispatchKeyEvent(event)
+            WakeKeys.Result.Eat -> true
+            WakeKeys.Result.Close -> {
+                viewModel.clock.value = false
+                true
+            }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        wakeKeys.reset()
+        if (!showingCrash) viewModel.clock.value = false
     }
 
     private var sampling=false
@@ -105,5 +134,10 @@ class MainActivity : ComponentActivity() {
         } catch (_: SecurityException) {
             viewModel.fail(getString(R.string.action_failed))
         }
+    }
+
+    private companion object {
+        val SYSTEM_KEYS = setOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE,
+            KeyEvent.KEYCODE_POWER, KeyEvent.KEYCODE_SLEEP, KeyEvent.KEYCODE_HOME)
     }
 }

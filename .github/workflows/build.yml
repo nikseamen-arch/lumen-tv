@@ -33,7 +33,7 @@ jobs:
 
       - name: Local checks
         run: |
-          kotlinc *Check.kt app/src/main/java/dev/lumen/tv/util/{Grid,Artwork,Brand,DockOrder}.kt -include-runtime -d checks.jar
+          kotlinc *Check.kt app/src/main/java/dev/lumen/tv/util/{Grid,Artwork,Brand,DockOrder,Clock}.kt -include-runtime -d checks.jar
           java -cp checks.jar RemoteCheckKt
           java -cp checks.jar DockOrderCheckKt
 
@@ -93,6 +93,12 @@ jobs:
           fi
           if [ "$GITHUB_EVENT_NAME" != push ] || [ "$GITHUB_REF" != refs/heads/main ]; then
             echo "::notice::Проверка прошла. Версия $version выйдет при отправке в main."
+            # Подписанный APK для проверки на приставке
+            cd dist
+            git init -q -b ci-output
+            git add ./*.apk
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Lumen $version, $GITHUB_SHA"
+            git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" ci-output
             exit 0
           fi
           gh release create "v$version" "$apk" --title "Lumen $version" --notes-file notes.md --target "$GITHUB_SHA"

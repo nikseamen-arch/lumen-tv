@@ -26,9 +26,11 @@ data class HeroSlide(
     val id: String,
     val titleRes: Int,
     val subtitleRes: Int,
-    val image: ImageBitmap?,
-    val accent: Color,
     val custom: Boolean,
+    /** Файл в assets или адрес своего фото. */
+    val source: String,
+    /** Загружена только у показанных обоев. */
+    val image: ImageBitmap? = null,
 )
 
 data class HomeUiState(
@@ -38,13 +40,15 @@ data class HomeUiState(
     val dockOrder: List<String> = emptyList(),
     val heroes: List<HeroSlide> = emptyList(),
     val heroIndex: Int = 0,
+    val hero: HeroSlide? = null,
     val heroExpanded: Boolean = false,
     val menuPackage: String? = null,
     val reorderPackage: String? = null,
     val showHidden: Boolean = false,
     val message: String? = null,
     val focusToken: Int = 0,
-    val pendingFocusKey: String? = null,
+    /** Растёт при «Назад» на рабочем столе. */
+    val backToken: Int = 0,
     val hasCustomHero: Boolean = false,
 )
 

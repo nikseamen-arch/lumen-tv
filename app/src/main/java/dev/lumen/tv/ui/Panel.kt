@@ -19,18 +19,25 @@ import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.*
 import dev.lumen.tv.R
 import dev.lumen.tv.ui.theme.LumenText
+import dev.lumen.tv.ui.components.focusFrame
 import dev.lumen.tv.util.SystemIntents
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 data class Appearance(val size:Int=75,val labels:Boolean=false,val styled:Boolean=true,val glow:Boolean=true,val transparency:Int=65,
     val compact:Boolean=true,val preview:Int=25,val glossy:Boolean=true,val shine:Int=20,
-    val zoom:Int=10,val smooth:Boolean=true,val speed:Int=1,val lite:Boolean=true,val theme:String="standard") {
+    val zoom:Int=10,val smooth:Boolean=true,val speed:Int=1,val lite:Boolean=true,val theme:String="standard",val frame:Int=0) {
+    /** Повреждённое или чужое значение не должно ронять экран. */
+    fun valid()=copy(size=size.coerceIn(60,90),transparency=transparency.coerceIn(0,100),
+        preview=if(preview in dev.lumen.tv.util.Grid.previews) preview else 25,shine=shine.coerceIn(5,50),
+        zoom=zoom.coerceIn(0,15),speed=speed.coerceIn(0,2),frame=frame.coerceIn(0,2))
     val vertical get()=if(!smooth) 0 else if(lite) 165 else listOf(235,320,400)[speed]
     val horizontal get()=if(!smooth) 0 else if(lite) 105 else listOf(120,180,240)[speed]
 }
 val LocalLook = staticCompositionLocalOf { Appearance() }
 
 @Composable
-fun Panel(look:Appearance, change:(Appearance)->Unit, close:()->Unit, hidden:()->Unit, hero:()->Unit,minutes:Int, setMinutes:(Int)->Unit, measure:()->Unit) {
+fun Panel(look:Appearance, change:(Appearance)->Unit, close:()->Unit, hidden:()->Unit, hero:()->Unit,minutes:Int, setMinutes:(Int)->Unit, measure:()->Unit,clockOnBack:Boolean,setBack:(Boolean)->Unit) {
     val context=LocalContext.current
     val style=LocalLumenStyle.current
     val themeName=stringResource(style.nameRes)
@@ -43,6 +50,10 @@ fun Panel(look:Appearance, change:(Appearance)->Unit, close:()->Unit, hidden:()-
         }
     }
     fun system(action:String) = open(Intent(action))
+    var measured by remember { mutableStateOf(0) }
+    val memory by produceState<Long?>(null,page,measured) {
+        if(page==8) value=withContext(Dispatchers.IO) { android.os.Debug.getPss()/1024 }
+    }
     fun back() { if(page<0) close() else page=-1 }
     Dialog(onDismissRequest={back()}, properties=DialogProperties(usePlatformDefaultWidth=false)) {
         Row(Modifier.fillMaxSize().background(Brush.linearGradient(style.screen)),
@@ -72,6 +83,7 @@ fun Panel(look:Appearance, change:(Appearance)->Unit, close:()->Unit, hidden:()-
                         }
                         item("Глянцевые иконки      "+toggle(look.glossy && !look.lite)){change(look.copy(lite=false,glossy=look.lite || !look.glossy))}
                         item("Интенсивность глянца      ${look.shine}%"){change(look.copy(lite=false,glossy=true,shine=if(look.shine>=50)5 else look.shine+5))}
+                        item("Рамка фокуса      "+listOf("Тонкая","Средняя","Толстая")[look.frame]){change(look.copy(frame=(look.frame+1)%3))}
                         item("Увеличение иконки      ${look.zoom}%"){change(look.copy(zoom=if(look.zoom>=15)0 else look.zoom+5))}
                         item("Плавная анимация      "+toggle(look.smooth)){change(look.copy(smooth=!look.smooth))}
                         item("Скорость анимации      "+if(look.lite)"Турбо" else listOf("Быстрая","Плавная","Медленная")[look.speed]){
@@ -92,7 +104,8 @@ fun Panel(look:Appearance, change:(Appearance)->Unit, close:()->Unit, hidden:()-
                         item("Звук"){system(Settings.ACTION_SOUND_SETTINGS)}
                         item("Источники HDMI"){open(SystemIntents.inputs(context.packageManager))}
                     }
-                    3 -> { item("Bluetooth"){system(Settings.ACTION_BLUETOOTH_SETTINGS)};item("Клавиатура"){system(Settings.ACTION_INPUT_METHOD_SETTINGS)} }
+                    3 -> { item("Bluetooth"){system(Settings.ACTION_BLUETOOTH_SETTINGS)};item("Клавиатура"){system(Settings.ACTION_INPUT_METHOD_SETTINGS)}
+                        item("«Назад» в начале экрана      "+if(clockOnBack)"Часы" else "Ничего"){setBack(!clockOnBack)} }
                     4 -> {
                         item("Скрытые приложения"){close();hidden()}
                         item("Все приложения"){system(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS)}
@@ -110,13 +123,19 @@ fun Panel(look:Appearance, change:(Appearance)->Unit, close:()->Unit, hidden:()-
                             setMinutes(intervals[(intervals.indexOf(minutes)+1)%intervals.size])
                         }
                         item("Выбрать обои или своё фото"){close();hero()}
-                        item("Заставка Android TV"){system(Settings.ACTION_DREAM_SETTINGS)}
+                        item("Заставка Android TV"){
+                            if(runCatching { context.startActivity(Intent(Settings.ACTION_DREAM_SETTINGS)) }.isFailure) {
+                                android.widget.Toast.makeText(context,"Найдите «Заставка» в настройках приставки и выберите «Lumen: часы»",android.widget.Toast.LENGTH_LONG).show()
+                                open(SystemIntents.settings())
+                            }
+                        }
                     }
                     7 -> {item("Специальные возможности"){system(Settings.ACTION_ACCESSIBILITY_SETTINGS)};item("Субтитры"){system(Settings.ACTION_CAPTIONING_SETTINGS)}}
                     8 -> {
                         item("Проверить плавность  ·  20 с"){close();measure()}
                         val result=context.getSharedPreferences("frames",0).getString("summary",null)
                         if(result!=null) item(result){close();measure()}
+                        item("Память лаунчера      "+(memory?.let { "$it МБ" } ?: "…")){measured++}
                         item("Об устройстве"){system(Settings.ACTION_DEVICE_INFO_SETTINGS)}
                         item("Дата и время"){system(Settings.ACTION_DATE_SETTINGS)}
                         item("Настройки Android TV"){open(SystemIntents.settings())}
@@ -124,6 +143,12 @@ fun Panel(look:Appearance, change:(Appearance)->Unit, close:()->Unit, hidden:()-
                 }
                 Column(Modifier.fillMaxWidth(if(page<0).88f else .62f).verticalScroll(rememberScrollState()).padding(vertical=12.dp)) {
                     if(page>=0) LumenText(titles[page],Modifier.align(Alignment.CenterHorizontally).padding(bottom=24.dp),color=style.screenText,fontSize=26.sp)
+                    if(page==0) Row(Modifier.align(Alignment.CenterHorizontally).padding(bottom=18.dp),horizontalArrangement=Arrangement.spacedBy(18.dp)) {
+                        // Образец рамки на тёмной и светлой плитке
+                        listOf(Color(0xff14181f),Color(0xfff1f4fa)).forEach { tile ->
+                            Box(Modifier.size(112.dp,63.dp).clip(RoundedCornerShape(16.dp)).background(tile).focusFrame(look.frame,style.frame))
+                        }
+                    }
                     entries.forEachIndexed { index,entry ->
                         var focus by remember { mutableStateOf(false) }
                         val ink=if(focus) style.rowFocusText else style.screenText

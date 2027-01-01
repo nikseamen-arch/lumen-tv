@@ -14,7 +14,12 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.focus.focusRequester
 import kotlinx.coroutines.launch
+import dev.lumen.tv.util.BackStep
 import dev.lumen.tv.util.Grid
+import dev.lumen.tv.util.backStep
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -66,6 +71,8 @@ import dev.lumen.tv.model.QuickAction
 import dev.lumen.tv.ui.components.AppMenu
 import dev.lumen.tv.ui.components.AppTile
 import dev.lumen.tv.ui.components.ClockCapsule
+import dev.lumen.tv.ui.components.ClockView
+import dev.lumen.tv.ui.components.focusFrame
 import dev.lumen.tv.ui.components.HeroFullscreen
 import dev.lumen.tv.ui.components.HeroPane
 import dev.lumen.tv.ui.components.HiddenManager
@@ -83,22 +90,29 @@ fun HomeScreen(viewModel: HomeViewModel, measure:()->Unit) {
     var panel by remember { mutableStateOf(false) }
     var look by remember { mutableStateOf(Appearance(prefs.getInt("size",75),prefs.getBoolean("labels",false),prefs.getBoolean("styled",true),prefs.getBoolean("glow",true),prefs.getInt("glass",65),
         prefs.getBoolean("compact",true),prefs.getInt("preview",25),prefs.getBoolean("glossy",true),
-        prefs.getInt("shine",20),prefs.getInt("zoom",10),prefs.getBoolean("smooth",true),prefs.getInt("speed",1),prefs.getBoolean("lite",true),prefs.getString("theme","standard") ?: "standard")) }
+        prefs.getInt("shine",20),prefs.getInt("zoom",10),prefs.getBoolean("smooth",true),prefs.getInt("speed",1),prefs.getBoolean("lite",true),prefs.getString("theme","standard") ?: "standard",prefs.getInt("frame",0)).valid()) }
+    val home by viewModel.home.collectAsStateWithLifecycle()
+    val clock by viewModel.clock.collectAsStateWithLifecycle()
+    LaunchedEffect(home) { panel=false }
     androidx.compose.runtime.CompositionLocalProvider(LocalLumenStyle provides LumenStyles.byId(look.theme)) {
     if (panel) Panel(look, { value ->
         look=value
         prefs.edit().putInt("size",value.size).putBoolean("labels",value.labels).putBoolean("styled",value.styled).putBoolean("glow",value.glow).putInt("glass",value.transparency)
             .putBoolean("compact",value.compact).putInt("preview",value.preview).putBoolean("glossy",value.glossy)
-            .putInt("shine",value.shine).putInt("zoom",value.zoom).putBoolean("smooth",value.smooth).putInt("speed",value.speed).putBoolean("lite",value.lite).putString("theme",value.theme).apply()
-    }, {panel=false}, viewModel::openHidden, viewModel::expandHero,viewModel.interval.collectAsStateWithLifecycle().value,viewModel::changeInterval,measure)
+            .putInt("shine",value.shine).putInt("zoom",value.zoom).putBoolean("smooth",value.smooth).putInt("speed",value.speed).putBoolean("lite",value.lite).putString("theme",value.theme).putInt("frame",value.frame).apply()
+    }, {panel=false}, viewModel::openHidden, viewModel::expandHero,viewModel.interval.collectAsStateWithLifecycle().value,viewModel::changeInterval,measure,
+        viewModel.clockOnBack.collectAsStateWithLifecycle().value,viewModel::changeBack)
     androidx.compose.runtime.CompositionLocalProvider(LocalLook provides look) {
-        Desktop(viewModel) { panel=true }
+        Desktop(viewModel,home) { panel=true }
+    }
+    if (clock) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { viewModel.clock.value=false } }) {
+        AndroidView(::ClockView,Modifier.fillMaxSize())
     }
     }
 }
 
 @Composable
-private fun Desktop(viewModel:HomeViewModel, settings:()->Unit) {
+private fun Desktop(viewModel:HomeViewModel, home:Int, settings:()->Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val root = remember { FocusRequester() }
     val order = remember(state.apps,state.hiddenPackages,state.dockOrder) {
@@ -107,20 +121,34 @@ private fun Desktop(viewModel:HomeViewModel, settings:()->Unit) {
         val pinned=state.dockOrder.toHashSet()
         state.dockOrder.mapNotNull { indexed[it] } + shown.filterNot { it.packageName in pinned }
     }
-    val shortcuts = QuickAction.entries.reversed().map { AppEntry(it.key,it.label(),null,null,Teal) }
+    val names = QuickAction.entries.map { it.label() }
+    val shortcuts = remember(names) { QuickAction.entries.zip(names) { action,name -> AppEntry(action.key,name,null,null,Teal) }.reversed() }
     val cells = remember(order,shortcuts) { order.take(9) + shortcuts + order.drop(9) }
     var selected by remember { mutableStateOf<String?>(null) }
     var prior by remember { mutableStateOf(0) }
     val lastStep=remember { longArrayOf(0L) }
     var turns by remember { mutableStateOf(0) }
+    // Новое значение ставит сетку сразу на место, без прокрутки через весь список
+    var jump by remember { mutableStateOf(0) }
+    var homeSeen by remember { mutableStateOf(home) }
+    fun start(instant:Boolean) {
+        selected=null
+        prior=0
+        turns=0
+        if(instant) jump++
+    }
+    if(homeSeen!=home) {
+        homeSeen=home
+        start(true)
+    }
     val moving = state.reorderPackage
     val current = cells.indexOfFirst { it.packageName == (moving ?: selected) }
         .takeIf { it >= 0 } ?: prior.coerceIn(0,cells.lastIndex)
     val rowCount=(cells.size+5)/6
     val top=current/6
     val look=LocalLook.current
-    val column by animateFloatAsState((current%6).toFloat(),tween(look.horizontal),label="focus column")
-    val motion = key(rowCount) { animateFloatAsState((turns*rowCount+top).toFloat(),
+    val column by key(jump) { animateFloatAsState((current%6).toFloat(),tween(look.horizontal),label="focus column") }
+    val motion = key(rowCount,jump) { animateFloatAsState((turns*rowCount+top).toFloat(),
         tween(look.vertical),label="vertical navigation") }
     val active=cells[current]
     val overlay=state.heroExpanded || state.showHidden || state.menuPackage!=null
@@ -145,11 +173,19 @@ private fun Desktop(viewModel:HomeViewModel, settings:()->Unit) {
     LaunchedEffect(state.focusToken,overlay,state.loading) {
         if(!overlay) root.requestFocus()
     }
-    LaunchedEffect(state.pendingFocusKey) {
-        if(state.pendingFocusKey!=null) {
-            turns=0
-            select(0)
-            viewModel.consumePendingFocus()
+    LaunchedEffect(home) {
+        // Удержание OK, начатое до «Домой», уже ничего не запускает
+        hold?.cancel()
+        pressed=null
+    }
+    val seenBack=remember { intArrayOf(state.backToken) }
+    LaunchedEffect(state.backToken) {
+        if(state.backToken==seenBack[0]) return@LaunchedEffect
+        seenBack[0]=state.backToken
+        when(backStep(current,viewModel.clockOnBack.value)) {
+            BackStep.Start -> start(kotlin.math.abs(turns*rowCount+top)>2)
+            BackStep.Clock -> viewModel.clock.value=true
+            BackStep.Nothing -> Unit
         }
     }
     LaunchedEffect(moving,state.dockOrder) {
@@ -222,7 +258,7 @@ private fun Desktop(viewModel:HomeViewModel, settings:()->Unit) {
         val edge=RoundedCornerShape(h*.32f)
         val style=LocalLumenStyle.current
         val glass=if(strength>0f) style.minGlass+(1f-style.minGlass)*strength else 0f
-        HeroPane(state.heroes,state.heroIndex,Modifier.fillMaxSize())
+        HeroPane(state.hero,Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
             0f to Color.Transparent,.48f to Color.Transparent,1f to Color.Black.copy(alpha=.54f))))
         Box(Modifier.fillMaxWidth().padding(top=heroHeight).height(rowH*2).clipToBounds()) {
@@ -275,7 +311,7 @@ private fun Desktop(viewModel:HomeViewModel, settings:()->Unit) {
                     scaleX=factor
                     scaleY=factor
                 }
-                    .border(1.5.dp,style.frame,RoundedCornerShape(16.dp)))
+                    .focusFrame(look.frame,style.frame))
             }
         }
         ClockCapsule(
@@ -316,8 +352,7 @@ private fun Desktop(viewModel:HomeViewModel, settings:()->Unit) {
             ) {
                 if (state.heroExpanded) {
                     HeroFullscreen(
-                        heroes = state.heroes,
-                        index = state.heroIndex,
+                        hero = state.hero,
                         custom = state.hasCustomHero,
                         onStep = viewModel::stepHero,
                         onPick = viewModel::pickImage,
