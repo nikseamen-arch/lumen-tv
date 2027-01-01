@@ -14,7 +14,7 @@ android {
         applicationId = "dev.lumen.tv"
         minSdk = 28
         targetSdk = 34
-        versionCode = 13
+        versionCode = 14
         versionName = "1.8.0"
     }
 

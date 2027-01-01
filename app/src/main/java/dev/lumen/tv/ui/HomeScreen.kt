@@ -49,6 +49,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
@@ -289,15 +290,21 @@ private fun Desktop(viewModel:HomeViewModel, home:Int, settings:()->Unit) {
         val edge=RoundedCornerShape(h*.32f)
         val style=LocalLumenStyle.current
         val glass=if(strength>0f) style.minGlass+(1f-style.minGlass)*strength else 0f
-        HeroPane(state.hero,Modifier.fillMaxSize())
-        Box(Modifier.fillMaxWidth().padding(top=heroHeight).height(rowH*2).clipToBounds()) {
-            if(glass>0f) Box(Modifier.padding(horizontal=side*.51f)
+        // Обои и стекло не меняются при листании: графика хранит их готовой картинкой и не рисует заново.
+        // Чёрная основа делает её непрозрачной, поэтому подложка окна под ней не нужна.
+        Box(Modifier.fillMaxSize().graphicsLayer(compositingStrategy=CompositingStrategy.Offscreen).background(Color.Black)) {
+            HeroPane(state.hero,Modifier.fillMaxSize())
+            if(glass>0f) Box(Modifier.padding(start=side*.51f,top=heroHeight,end=side*.51f)
                 .fillMaxWidth().height(rowH)
                 .background(style.glass.copy(alpha=glass),edge)
                 .background(Brush.verticalGradient(listOf(Color.White.copy(alpha=.33f*glass*style.sheen),
                     Color.White.copy(alpha=.06f*glass*style.sheen),Color.Black.copy(alpha=.15f*glass*style.sheen))),edge)
                 .border(1.dp,Brush.verticalGradient(listOf(style.edge.copy(alpha=.66f*glass),
                     style.edge.copy(alpha=.12f*glass))),edge))
+        }
+        val window=(androidx.compose.ui.platform.LocalContext.current as? android.app.Activity)?.window
+        LaunchedEffect(window) { window?.setBackgroundDrawable(null) }
+        Box(Modifier.fillMaxWidth().padding(top=heroHeight).height(rowH*2).clipToBounds()) {
             // Все ряды созданы заранее: листание только сдвигает их и ничего не создаёт заново
             val strips=Grid.strips(rowCount)
             val activeStrip=Math.floorMod(turns*rowCount+top,strips)

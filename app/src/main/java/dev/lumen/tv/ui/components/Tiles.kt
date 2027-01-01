@@ -33,6 +33,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -85,6 +86,8 @@ fun AppTile(entry:AppEntry,w:Dp,h:Dp,selected:Boolean,marked:Boolean,iconRes:Int
             scaleY=scale
             shape=TileShape
             shadowElevation=if(look.glow && !look.lite) 10.dp.toPx()*focus else 0f
+            // Готовая картинка вместо пяти слоёв на каждый кадр. Увеличенная плитка рисуется заново, чтобы остаться чёткой
+            compositingStrategy=if(focus==0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
         }.pointerInput(entry.packageName,onClick,onLong) {
             detectTapGestures(onTap={onClick()},onLongPress={onLong()})
         }.then(if(marked) Modifier.border(2.dp,Teal,TileShape) else Modifier)) {
