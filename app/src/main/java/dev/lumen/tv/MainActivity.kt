@@ -127,14 +127,21 @@ class MainActivity : ComponentActivity() {
             android.widget.Toast.makeText(this@MainActivity,"Листайте приложения 20 секунд",android.widget.Toast.LENGTH_SHORT).show()
             kotlinx.coroutines.delay(750)
             val worker=android.os.HandlerThread("FrameMonitor").apply { start() }
-            val stats=dev.lumen.tv.util.FrameStats(windowManager.defaultDisplay.refreshRate)
+            val stats=dev.lumen.tv.util.FrameStats(windowManager.defaultDisplay.refreshRate,"${window.decorView.width}×${window.decorView.height}")
             val listener=android.view.Window.OnFrameMetricsAvailableListener { _,frame,_ ->
-                if(frame.getMetric(android.view.FrameMetrics.FIRST_DRAW_FRAME)==0L)
-                    if(android.os.Build.VERSION.SDK_INT>=31) stats.record(
-                        frame.getMetric(android.view.FrameMetrics.TOTAL_DURATION),
-                        frame.getMetric(android.view.FrameMetrics.DEADLINE),
-                        frame.getMetric(android.view.FrameMetrics.GPU_DURATION),
-                    ) else stats.record(frame.getMetric(android.view.FrameMetrics.TOTAL_DURATION))
+                if(frame.getMetric(android.view.FrameMetrics.FIRST_DRAW_FRAME)==0L) {
+                    fun part(vararg ids:Int)=ids.sumOf { frame.getMetric(it).coerceAtLeast(0L) }
+                    val modern=android.os.Build.VERSION.SDK_INT>=31
+                    stats.record(
+                        ns=part(android.view.FrameMetrics.TOTAL_DURATION),
+                        deadline=if(modern) part(android.view.FrameMetrics.DEADLINE) else 0L,
+                        code=part(android.view.FrameMetrics.INPUT_HANDLING_DURATION,android.view.FrameMetrics.ANIMATION_DURATION,
+                            android.view.FrameMetrics.LAYOUT_MEASURE_DURATION,android.view.FrameMetrics.DRAW_DURATION),
+                        output=part(android.view.FrameMetrics.SYNC_DURATION,android.view.FrameMetrics.COMMAND_ISSUE_DURATION),
+                        gpu=if(modern) part(android.view.FrameMetrics.GPU_DURATION) else 0L,
+                        idle=part(android.view.FrameMetrics.SWAP_BUFFERS_DURATION,android.view.FrameMetrics.UNKNOWN_DELAY_DURATION),
+                    )
+                }
             }
             var attached=false
             try {
@@ -147,7 +154,7 @@ class MainActivity : ComponentActivity() {
                 sampling=false
             }
             val message=stats.summary()
-            getSharedPreferences("frames",0).edit().putString("summary",message).putString("details",stats.details()).apply()
+            getSharedPreferences("frames",0).edit().putString("summary",message).putString("details",stats.details()).putString("stages",stats.stages()).apply()
             android.widget.Toast.makeText(this@MainActivity,message,android.widget.Toast.LENGTH_LONG).show()
         }
     }

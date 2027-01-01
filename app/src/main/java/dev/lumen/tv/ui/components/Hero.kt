@@ -1,5 +1,12 @@
 package dev.lumen.tv.ui.components
 
+import android.graphics.BitmapShader
+import android.graphics.ComposeShader
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.Shader
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -20,7 +27,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -39,6 +53,33 @@ import dev.lumen.tv.ui.theme.Muted
 import dev.lumen.tv.ui.theme.Paper
 import androidx.compose.ui.text.font.FontWeight
 
+/**
+ * Обои вместе с затемнением сверху и снизу за один проход. Отдельные полупрозрачные слои на весь экран
+ * заметно тормозят графику приставок.
+ */
+private fun Modifier.shadedWallpaper(image: ImageBitmap): Modifier = drawWithCache {
+    val bitmap = image.asAndroidBitmap()
+    val scale = maxOf(size.width / bitmap.width, size.height / bitmap.height)
+    val picture = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+        setLocalMatrix(Matrix().apply {
+            setScale(scale, scale)
+            postTranslate((size.width - bitmap.width * scale) / 2f, (size.height - bitmap.height * scale) / 2f)
+        })
+    }
+    val stops = FloatArray(21) { it / 20f }
+    val light = IntArray(stops.size) { i -> (255 * wallpaperLight(stops[i])).toInt().let { android.graphics.Color.rgb(it, it, it) } }
+    val shade = LinearGradient(0f, 0f, 0f, size.height, light, stops, Shader.TileMode.CLAMP)
+    val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { shader = ComposeShader(picture, shade, PorterDuff.Mode.MULTIPLY) }
+    onDrawBehind { drawContext.canvas.nativeCanvas.drawRect(0f, 0f, size.width, size.height, paint) }
+}
+
+/** Доля света на высоте y (0 — верх): сверху темнее под часами и названием, снизу — под приложениями. */
+private fun wallpaperLight(y: Float): Float {
+    val edges = if (y < .5f) .28f * (1f - y * 2f) else .55f * (y * 2f - 1f)
+    val bottom = .54f * ((y - .48f) / .52f).coerceIn(0f, 1f)
+    return (1f - edges) * (1f - bottom)
+}
+
 @Composable
 fun HeroPane(
     hero: HeroSlide?,
@@ -51,16 +92,10 @@ fun HeroPane(
             label = "hero-fade",
         ) { slide ->
             Box(Modifier.fillMaxSize()) {
-                if (slide?.image != null) {
-                    Image(
-                        bitmap = slide.image,
-                        contentDescription = stringResource(
-                            R.string.hero_content_description,
-                            stringResource(slide.titleRes),
-                        ),
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                    )
+                val image = slide?.image
+                if (image != null) {
+                    val label = stringResource(R.string.hero_content_description, stringResource(slide.titleRes))
+                    Box(Modifier.fillMaxSize().graphicsLayer().shadedWallpaper(image).semantics { contentDescription = label })
                 } else {
                     Box(
                         Modifier
@@ -72,19 +107,6 @@ fun HeroPane(
                             ),
                     )
                 }
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color.Black.copy(alpha = 0.28f),
-                                    Color.Transparent,
-                                    Color.Black.copy(alpha = 0.55f),
-                                ),
-                            ),
-                        ),
-                )
                 val name=slide?.let { stringResource(it.titleRes) }.orEmpty()
                 androidx.tv.material3.Text(
                     name.uppercase(), modifier=Modifier.padding(start=44.dp,top=36.dp,end=185.dp),

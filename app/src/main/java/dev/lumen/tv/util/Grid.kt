@@ -23,6 +23,14 @@ object Grid {
         if (start+dy*columns !in 0 until count) return i
         return minOf(i+dy*columns,count-1)
     }
+    /** Сколько рядов держать, чтобы по кругу всегда хватало соседей сверху и снизу. */
+    fun strips(rows:Int):Int = if(rows<=1) 1 else rows*((3+rows)/rows)
+    /** Место ряда относительно верхнего видимого, с переходом по кругу: от -2 до strips-2. */
+    fun place(strip:Int,position:Float,strips:Int):Float {
+        if(strips<=1) return 0f
+        val x=(strip-position+2f)%strips
+        return (if(x<0f) x+strips else x)-2f
+    }
     fun cycle(index:Int,count:Int,dy:Int):Int {
         if(count<=0) return 0
         val rows=(count+columns-1)/columns
@@ -56,22 +64,24 @@ class ConfirmKey {
  * Замер плавности. Кадр опоздал, если готов позже срока, который дала система (Android 12+).
  * Длиннее одного обновления экрана кадр бывает и без рывков: система готовит несколько кадров сразу.
  */
-class FrameStats(rate:Float) {
+class FrameStats(rate:Float,private val screen:String="") {
     private val hz=if(rate in 20f..360f) rate else 60f
     private val budget=(1_000_000_000.0/hz).toLong()
     private val total=ArrayList<Long>()
-    private val gpu=ArrayList<Long>()
+    private val parts=List(4) { ArrayList<Long>() }
     private var late=0
-    @Synchronized fun record(ns:Long,deadline:Long=0L,gpuNs:Long=0L) {
+    /** code — работа Lumen, output — передача команд, gpu — графика, idle — ожидание экрана. */
+    @Synchronized fun record(ns:Long,deadline:Long=0L,code:Long=0L,output:Long=0L,gpu:Long=0L,idle:Long=0L) {
         if(ns<=0L || total.size>=10_000) return
         total+=ns
-        if(gpuNs>0L) gpu+=gpuNs
+        listOf(code,output,gpu,idle).forEachIndexed { i,v -> if(v>0L) parts[i]+=v }
         if(ns>(if(deadline>0L) deadline else budget)) late++
     }
     private fun ms(list:List<Long>,part:Double):Long =
-        list.sorted()[((list.size-1)*part).toInt()].let { (it+500_000)/1_000_000 }
+        if(list.isEmpty()) 0 else list.sorted()[((list.size-1)*part).toInt()].let { (it+500_000)/1_000_000 }
     @Synchronized fun summary():String = if(total.isEmpty()) "Нет данных о кадрах" else "Опоздали: $late из ${total.size} кадров"
     @Synchronized fun details():String = if(total.isEmpty()) "" else
-        "Обычно ${ms(total,.5)} мс, медленные ${ms(total,.95)} мс"+
-            (if(gpu.isEmpty()) "" else ", графика ${ms(gpu,.5)} мс")+" · ${kotlin.math.round(hz).toInt()} Гц"
+        "Обычно ${ms(total,.5)}, медленные ${ms(total,.95)} мс · ${kotlin.math.round(hz).toInt()} Гц $screen".trim()
+    @Synchronized fun stages():String = if(total.isEmpty()) "" else
+        "Код ${ms(parts[0],.5)}, вывод ${ms(parts[1],.5)}, графика ${ms(parts[2],.5)}, ожидание ${ms(parts[3],.5)} мс"
 }

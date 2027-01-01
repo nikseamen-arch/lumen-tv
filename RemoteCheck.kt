@@ -5,8 +5,9 @@ fun main() {
     listOf(-1L,0L,16000000L,17000000L,34000000L).forEach { stats.record(it) }
     check(stats.summary()=="Опоздали: 2 из 3 кадров")
     // Срок системы важнее одного обновления экрана
-    val deep=FrameStats(60f); repeat(95) { deep.record(30_000_000L,33_000_000L,8_000_000L) }; repeat(5) { deep.record(50_000_000L,33_000_000L,8_000_000L) }
-    check(deep.summary()=="Опоздали: 5 из 100 кадров" && deep.details()=="Обычно 30 мс, медленные 30 мс, графика 8 мс · 60 Гц")
+    val deep=FrameStats(60f); repeat(95) { deep.record(30_000_000L,33_000_000L,5_000_000L,3_000_000L,8_000_000L,9_000_000L) }; repeat(5) { deep.record(50_000_000L,33_000_000L) }
+    check(deep.summary()=="Опоздали: 5 из 100 кадров" && deep.details()=="Обычно 30, медленные 30 мс · 60 Гц")
+    check(deep.stages()=="Код 5, вывод 3, графика 8, ожидание 9 мс")
     val fast=FrameStats(120f); fast.record(9000000L); check(fast.summary().contains("1 из 1") && FrameStats(60f).details().isEmpty())
     println("Frame counters: passed")
     val keys=(0..8).map { "app$it" }+listOf("qa:Inputs","qa:Wifi","qa:Settings")+listOf("a","b","c")
@@ -42,6 +43,15 @@ fun main() {
     }
     println("Wallpaper intervals: "+Wallpaper.minutes.size)
     println("Grid positions: $count")
+    // Ряды по кругу: в каждом положении на экране все соседи, каждый ровно один раз
+    for(rows in 1..30) { val n=Grid.strips(rows); check(n%rows==0 && (rows==1 || n>=4))
+        if(rows>1) for(step in -400..400) { val at=step/4f
+            val seen=(0 until n).map { it to Grid.place(it,at,n) }.filter { it.second>-1f && it.second<2f }
+            val need=generateSequence(kotlin.math.floor(at).toInt()) { it+1 }.map { it to it-at }.takeWhile { it.second<2f }.filter { it.second>-1f }.toList()
+            check(seen.map { it.first%rows to it.second }.toSet()==need.map { Math.floorMod(it.first,rows) to it.second }.toSet())
+        }
+    }
+    println("Rows by circle: passed")
     val key=ConfirmKey()
     for(i in 1..40) check(!key.accept(true,i,1L,false))
     check(!key.accept(false,0,1L,false))

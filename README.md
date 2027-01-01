@@ -1,6 +1,6 @@
 # Lumen 1.8.0 для Android TV
 
-Пакет dev.lumen.tv, versionCode 12. Минимальный API 28, целевой API 34. Сборка release.
+Пакет dev.lumen.tv, versionCode 13. Минимальный API 28, целевой API 34. Сборка release.
 
 ## Главный экран
 

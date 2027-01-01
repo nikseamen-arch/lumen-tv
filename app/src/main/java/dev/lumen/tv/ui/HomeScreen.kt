@@ -208,7 +208,7 @@ private fun Desktop(viewModel:HomeViewModel, home:Int, settings:()->Unit) {
     LaunchedEffect(moving,state.dockOrder) {
         if(moving!=null) select(current)
     }
-    BoxWithConstraints(Modifier.fillMaxSize().background(Ink).focusRequester(root)
+    BoxWithConstraints(Modifier.fillMaxSize().focusRequester(root)
         .onPreviewKeyEvent { e ->
             if(overlay) return@onPreviewKeyEvent true
             val down=e.type==KeyEventType.KeyDown
@@ -290,26 +290,23 @@ private fun Desktop(viewModel:HomeViewModel, home:Int, settings:()->Unit) {
         val style=LocalLumenStyle.current
         val glass=if(strength>0f) style.minGlass+(1f-style.minGlass)*strength else 0f
         HeroPane(state.hero,Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-            0f to Color.Transparent,.48f to Color.Transparent,1f to Color.Black.copy(alpha=.54f))))
         Box(Modifier.fillMaxWidth().padding(top=heroHeight).height(rowH*2).clipToBounds()) {
             if(glass>0f) Box(Modifier.padding(horizontal=side*.51f)
-                .fillMaxWidth().height(rowH).clip(edge)
-                .background(style.glass.copy(alpha=glass))
+                .fillMaxWidth().height(rowH)
+                .background(style.glass.copy(alpha=glass),edge)
                 .background(Brush.verticalGradient(listOf(Color.White.copy(alpha=.33f*glass*style.sheen),
-                    Color.White.copy(alpha=.06f*glass*style.sheen),Color.Black.copy(alpha=.15f*glass*style.sheen))))
+                    Color.White.copy(alpha=.06f*glass*style.sheen),Color.Black.copy(alpha=.15f*glass*style.sheen))),edge)
                 .border(1.dp,Brush.verticalGradient(listOf(style.edge.copy(alpha=.66f*glass),
                     style.edge.copy(alpha=.12f*glass))),edge))
-            val first by remember(motion) { androidx.compose.runtime.derivedStateOf {
-                kotlin.math.floor(motion.value).toInt()
-            } }
-            for(slot in first-1..first+2) {
-                if(rowCount==1 && slot!=first) continue
-                val row=Math.floorMod(slot,rowCount)
-                key(slot) {
+            // Все ряды созданы заранее: листание только сдвигает их и ничего не создаёт заново
+            val strips=Grid.strips(rowCount)
+            val activeStrip=Math.floorMod(turns*rowCount+top,strips)
+            for(strip in 0 until strips) {
+                val row=strip%rowCount
+                key(strip) {
                     Row(Modifier.fillMaxWidth().height(rowH)
                         .graphicsLayer {
-                            val relative=slot-motion.value
+                            val relative=Grid.place(strip,motion.value,strips)
                             translationY=rowH.toPx()*relative
                             alpha=when {
                                 relative<=-1f || relative>=2f -> 0f
@@ -324,11 +321,11 @@ private fun Desktop(viewModel:HomeViewModel, home:Int, settings:()->Unit) {
                             val entry=cells.getOrNull(i)
                             if(entry!=null) key(entry.packageName) {
                                 val action=QuickAction.entries.find { it.key==entry.packageName }
-                                AppTile(entry,w,h,card==null && i==current && slot==turns*rowCount+top,
+                                AppTile(entry,w,h,card==null && i==current && strip==activeStrip,
                                     moving==entry.packageName,action?.icon(),
                                     { cardAt=-1; select(i); if(moving!=null) viewModel.commitReorder() else activate(entry,false) },
                                     { cardAt=-1; select(i); if(moving==null) activate(entry,true) },
-                                    if(glass>0f && slot==turns*rowCount+top) style.glassText else Paper)
+                                    if(glass>0f && strip==activeStrip) style.glassText else Paper)
                             }
                         }
                     }

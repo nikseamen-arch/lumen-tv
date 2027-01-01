@@ -91,11 +91,11 @@ fun AppTile(entry:AppEntry,w:Dp,h:Dp,selected:Boolean,marked:Boolean,iconRes:Int
             TileFace(entry.packageName,entry.banner,entry.icon,iconRes,entry.accent,entry.label,entry.tileColor)
             if(look.glossy && !look.lite) {
                 val amount=look.shine/100f
-                Box(Modifier.fillMaxSize().clip(TileShape).background(Brush.verticalGradient(
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
                     0f to Color.White.copy(alpha=amount),
                     .38f to Color.White.copy(alpha=amount*.23f),
                     .61f to Color.Transparent,
-                    1f to Color.Black.copy(alpha=amount*.32f)))
+                    1f to Color.Black.copy(alpha=amount*.32f)),TileShape)
                     .border(1.dp,Brush.verticalGradient(listOf(Color.White.copy(alpha=amount*1.35f),Color.Transparent)),TileShape))
             }
         }
@@ -131,7 +131,7 @@ private fun TileFace(
         androidx.compose.ui.graphics.lerp(base, Color.Black, .16f),
     )) }
     Box(
-        modifier = Modifier.fillMaxSize().clip(TileShape).then(if (look.styled || iconRes!=null) Modifier.background(brush).border(1.dp, Color.White.copy(alpha = .18f), TileShape) else Modifier),
+        modifier = Modifier.fillMaxSize().then(if (look.styled || iconRes!=null) Modifier.background(brush, TileShape).border(1.dp, Color.White.copy(alpha = .18f), TileShape) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         when {
@@ -145,7 +145,7 @@ private fun TileFace(
             )
             banner != null -> Image(
                 bitmap = banner, contentDescription = label,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().clip(TileShape),
                 contentScale = ContentScale.Fit,
             )
             else -> Unit

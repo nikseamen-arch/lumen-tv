@@ -149,8 +149,8 @@ fun Panel(look:Appearance, change:(Appearance)->Unit, close:()->Unit, hidden:()-
                         item("Проверить плавность  ·  20 с"){close();measure()}
                         val result=context.getSharedPreferences("frames",0).getString("summary",null)
                         // Итог прежнего замера без подробностей считался неверно
-                        val details=context.getSharedPreferences("frames",0).getString("details",null)
-                        if(result!=null && !details.isNullOrEmpty()) { item(result){close();measure()};item(details){close();measure()} }
+                        val details=context.getSharedPreferences("frames",0).getString("stages",null)
+                        if(result!=null && !details.isNullOrEmpty()) { item(result){close();measure()};item(context.getSharedPreferences("frames",0).getString("details","").orEmpty()){close();measure()};item(details){close();measure()} }
                         item("Память лаунчера      "+(memory?.let { "$it МБ" } ?: "…")){measured++}
                         item("Об устройстве"){system(Settings.ACTION_DEVICE_INFO_SETTINGS)}
                         item("Дата и время"){system(Settings.ACTION_DATE_SETTINGS)}
