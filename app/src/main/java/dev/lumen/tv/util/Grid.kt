@@ -52,16 +52,26 @@ class ConfirmKey {
     }
 }
 
+/**
+ * Замер плавности. Кадр опоздал, если готов позже срока, который дала система (Android 12+).
+ * Длиннее одного обновления экрана кадр бывает и без рывков: система готовит несколько кадров сразу.
+ */
 class FrameStats(rate:Float) {
     private val hz=if(rate in 20f..360f) rate else 60f
-    private val budget=1_000_000_000.0/hz
-    private var count=0
-    private var slow=0
-    @Synchronized fun record(ns:Long) {
-        if(ns<=0L) return
-        count++
-        if(ns>budget) slow++
+    private val budget=(1_000_000_000.0/hz).toLong()
+    private val total=ArrayList<Long>()
+    private val gpu=ArrayList<Long>()
+    private var late=0
+    @Synchronized fun record(ns:Long,deadline:Long=0L,gpuNs:Long=0L) {
+        if(ns<=0L || total.size>=10_000) return
+        total+=ns
+        if(gpuNs>0L) gpu+=gpuNs
+        if(ns>(if(deadline>0L) deadline else budget)) late++
     }
-    @Synchronized fun summary():String = if(count==0) "Нет данных о кадрах" else
-        "Долгие кадры: $slow из $count · ${kotlin.math.round(hz).toInt()} Гц"
+    private fun ms(list:List<Long>,part:Double):Long =
+        list.sorted()[((list.size-1)*part).toInt()].let { (it+500_000)/1_000_000 }
+    @Synchronized fun summary():String = if(total.isEmpty()) "Нет данных о кадрах" else "Опоздали: $late из ${total.size} кадров"
+    @Synchronized fun details():String = if(total.isEmpty()) "" else
+        "Обычно ${ms(total,.5)} мс, медленные ${ms(total,.95)} мс"+
+            (if(gpu.isEmpty()) "" else ", графика ${ms(gpu,.5)} мс")+" · ${kotlin.math.round(hz).toInt()} Гц"
 }

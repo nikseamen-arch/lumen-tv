@@ -2,9 +2,12 @@ import dev.lumen.tv.util.*
 
 fun main() {
     val stats=FrameStats(60f)
-    listOf(-1L,0L,16000000L,17000000L,34000000L).forEach(stats::record)
-    check(stats.summary().contains("2 из 3"))
-    val fast=FrameStats(120f); fast.record(9000000L); check(fast.summary().contains("1 из 1"))
+    listOf(-1L,0L,16000000L,17000000L,34000000L).forEach { stats.record(it) }
+    check(stats.summary()=="Опоздали: 2 из 3 кадров")
+    // Срок системы важнее одного обновления экрана
+    val deep=FrameStats(60f); repeat(95) { deep.record(30_000_000L,33_000_000L,8_000_000L) }; repeat(5) { deep.record(50_000_000L,33_000_000L,8_000_000L) }
+    check(deep.summary()=="Опоздали: 5 из 100 кадров" && deep.details()=="Обычно 30 мс, медленные 30 мс, графика 8 мс · 60 Гц")
+    val fast=FrameStats(120f); fast.record(9000000L); check(fast.summary().contains("1 из 1") && FrameStats(60f).details().isEmpty())
     println("Frame counters: passed")
     val keys=(0..8).map { "app$it" }+listOf("qa:Inputs","qa:Wifi","qa:Settings")+listOf("a","b","c")
     for((hidden,neighbor) in listOf("app0" to "app1","app3" to "app4","app5" to "app4",

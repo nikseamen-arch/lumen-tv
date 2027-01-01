@@ -148,7 +148,9 @@ fun Panel(look:Appearance, change:(Appearance)->Unit, close:()->Unit, hidden:()-
                     8 -> {
                         item("Проверить плавность  ·  20 с"){close();measure()}
                         val result=context.getSharedPreferences("frames",0).getString("summary",null)
-                        if(result!=null) item(result){close();measure()}
+                        // Итог прежнего замера без подробностей считался неверно
+                        val details=context.getSharedPreferences("frames",0).getString("details",null)
+                        if(result!=null && !details.isNullOrEmpty()) { item(result){close();measure()};item(details){close();measure()} }
                         item("Память лаунчера      "+(memory?.let { "$it МБ" } ?: "…")){measured++}
                         item("Об устройстве"){system(Settings.ACTION_DEVICE_INFO_SETTINGS)}
                         item("Дата и время"){system(Settings.ACTION_DATE_SETTINGS)}
@@ -198,6 +200,8 @@ fun Panel(look:Appearance, change:(Appearance)->Unit, close:()->Unit, hidden:()-
                         val shown=vm.cards.collectAsStateWithLifecycle().value.size
                         if(page==WATCH_CHECK) report?.lines(vm::appLabel)?.plus(buildList {
                             if(watch.on) add("Сейчас в ряду" to "$shown")
+                            val silent=vm.silentPlayers.collectAsStateWithLifecycle().value
+                            if(silent.isNotEmpty()) add("Не сообщают о просмотре" to silent.joinToString(", "))
                             if(vm.removedCards>0) add("Убрано вами" to "${vm.removedCards}")
                         })?.forEach { (name,value) ->
                             Row(Modifier.padding(vertical=5.dp)) {

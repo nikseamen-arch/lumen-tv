@@ -85,6 +85,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private var watchRows:List<WatchRow> = emptyList()
     private var watchJob:kotlinx.coroutines.Job?=null
     private var turnOnAfterAsk=false
+    val silentPlayers = MutableStateFlow<List<String>>(emptyList())
     val watchDenied = MutableStateFlow(false)
     /** Растёт с каждым нажатием «Домой»: экран возвращается к началу. */
     val home = MutableStateFlow(0)
@@ -209,6 +210,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 launch(Dispatchers.IO) { runCatching { signal.cancel() } }
                 WatchReport(watchNext.allowed, problem = "Нет ответа 8 секунд")
             }
+            silentPlayers.value = withContext(Dispatchers.IO) { watchNext.silentPlayers(rawApps.map { it.packageName }) }.map(::appLabel).take(4)
             watchBusy.value = false
         }
     }

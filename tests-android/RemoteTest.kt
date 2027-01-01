@@ -129,7 +129,11 @@ class RemoteTest {
   tv.rows=listOf(row("app.n1",0,6000000,1500000,"x",1,"Последний рейс",10),row("app.n2",0,6000000,4920000,"x",2,"Северный маяк",40,"4"));vm.changeWatch(vm.watchSettings.value.copy(always=true,off=emptySet()));idle(600);home();shot("row_always")
   assertTrue(app.getSharedPreferences("watch",0).getBoolean("on",false))
   key(D);repeat(5){key(R)};idle(300);key(OK);idle(600);val w=dialogs()[0].window!!.decorView;tap(w,600f,270f);tap(w,600f,275f);shot("watch",w);home()
+  // Плеер без права писать в список назван прямо, плеер с правом — нет
+  for((pkg,perms) in listOf("app.n1" to arrayOf<String>(),"app.n2" to arrayOf("com.android.providers.tv.permission.WRITE_EPG_DATA"))){pm.getInternalMutablePackageInfo(pkg).requestedPermissions=perms
+   pm.addIntentFilterForActivity(ComponentName(pkg,"$pkg.Main"),IntentFilter(Intent.ACTION_VIEW).apply{addCategory(Intent.CATEGORY_DEFAULT);addDataScheme("http");addDataType("video/*")})}
   vm.checkWatchNext();idle(600);assertTrue(vm.watchReport.value!!.useful)
+  assertEquals(listOf(vm.appLabel("app.n1")),vm.silentPlayers.value)
   tv.old=true;vm.checkWatchNext();idle(600);assertEquals(2,vm.watchReport.value!!.rows.size);assertNull(vm.watchReport.value!!.problem)
   vm.toggleWatch();idle(300);assertEquals(0,vm.cards.value.size)}
 }

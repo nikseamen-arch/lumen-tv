@@ -28,6 +28,18 @@ class WatchNext(private val context: Context) {
         }
     }
 
+    /** Видеоплееры, которые даже не запрашивают право писать в системный список. */
+    fun silentPlayers(installed: List<String>): List<String> {
+        val pm = context.packageManager
+        val video = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("http://localhost/film.mkv"), "video/x-matroska")
+        val players = pm.queryIntentActivities(video, 0).map { it.activityInfo.packageName }.toSet()
+        return installed.filter { pkg ->
+            pkg in players && runCatching {
+                pm.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty().none { it == WRITE }
+            }.getOrDefault(false)
+        }
+    }
+
     private fun read(columns: Array<String>, signal: CancellationSignal): List<WatchRow> {
         // Условие и сортировку от обычного приложения система отклоняет, поэтому отбираем сами
         val cursor = context.contentResolver.query(WatchNextPrograms.CONTENT_URI, columns, null, null, null, signal)
@@ -90,6 +102,7 @@ class WatchNext(private val context: Context) {
          * поэтому сначала открываем VLC, а ссылку отдаём, когда он уже на экране.
          */
         val OPEN_FIRST = setOf("org.videolan.vlc")
+        private const val WRITE = "com.android.providers.tv.permission.WRITE_EPG_DATA"
         const val PERMISSION = "android.permission.READ_TV_LISTINGS"
         private const val LIMIT = 100
         private val SHORT = arrayOf(WatchNextPrograms.COLUMN_PACKAGE_NAME, WatchNextPrograms.COLUMN_WATCH_NEXT_TYPE)

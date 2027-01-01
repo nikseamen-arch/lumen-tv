@@ -130,7 +130,11 @@ class MainActivity : ComponentActivity() {
             val stats=dev.lumen.tv.util.FrameStats(windowManager.defaultDisplay.refreshRate)
             val listener=android.view.Window.OnFrameMetricsAvailableListener { _,frame,_ ->
                 if(frame.getMetric(android.view.FrameMetrics.FIRST_DRAW_FRAME)==0L)
-                    stats.record(frame.getMetric(android.view.FrameMetrics.TOTAL_DURATION))
+                    if(android.os.Build.VERSION.SDK_INT>=31) stats.record(
+                        frame.getMetric(android.view.FrameMetrics.TOTAL_DURATION),
+                        frame.getMetric(android.view.FrameMetrics.DEADLINE),
+                        frame.getMetric(android.view.FrameMetrics.GPU_DURATION),
+                    ) else stats.record(frame.getMetric(android.view.FrameMetrics.TOTAL_DURATION))
             }
             var attached=false
             try {
@@ -143,7 +147,7 @@ class MainActivity : ComponentActivity() {
                 sampling=false
             }
             val message=stats.summary()
-            getSharedPreferences("frames",0).edit().putString("summary",message).apply()
+            getSharedPreferences("frames",0).edit().putString("summary",message).putString("details",stats.details()).apply()
             android.widget.Toast.makeText(this@MainActivity,message,android.widget.Toast.LENGTH_LONG).show()
         }
     }
